@@ -1,0 +1,36 @@
+name: Android debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip sources
+        run: |
+          ls -la
+          unzip -o android-ai-chat-source.zip -d .
+          echo "--- FILES AFTER UNZIP ---"
+          ls -la
+          echo "--- VERSION ---"
+          grep -E "versionCode|versionName" app/build.gradle.kts || true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build debug APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-ai-chat-debug-apk-v2
+          path: app/build/outputs/apk/debug/app-debug.apk
