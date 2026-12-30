@@ -47,7 +47,6 @@ import com.example.aichat.ui.components.LiquidGlassBackground
 import com.example.aichat.ui.components.LocalGlassContent
 import com.example.aichat.ui.components.glassContentForTheme
 import com.example.aichat.ui.components.ProviderCard
-import com.example.aichat.ui.components.ProviderEditorDialog
 import com.example.aichat.ui.components.springClickable
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -236,7 +235,7 @@ fun SettingsScreen(
         }
 
         editor?.let { request ->
-            ProviderEditorDialog(
+            ProviderEditorScreen(
                 initial = request.provider,
                 isNew = request.isNew,
                 onDismiss = { editor = null },
