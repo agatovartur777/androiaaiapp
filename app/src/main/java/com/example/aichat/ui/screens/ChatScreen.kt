@@ -306,7 +306,7 @@ fun ChatScreen(
                     var panelHeightPx by remember { mutableStateOf(0) }
                     val panelDp = with(LocalDensity.current) { panelHeightPx.toDp() }
                     // Rest position of the list: above the input panel and the 40 dp mask zone.
-                    val listBottomPad = if (panelHeightPx > 0) panelDp + 44.dp else 120.dp
+                    val listBottomPad = if (panelHeightPx > 0) panelDp + 52.dp else 120.dp
                     // Fade is shown only while the list overflows; the panel's top uses the same alpha,
                     // so the fade joins the panel without an edge.
                     val overflowing by remember {
@@ -353,21 +353,21 @@ fun ChatScreen(
                                 }
                             }
 
-                            // Mask at the bottom edge of the message area, right above the input panel.
-                            // Messages scrolled under the panel dissolve into it. Shown only while the list
-                            // overflows (animated); with a short list there is nothing under it and no edge.
+                            // Mask at the bottom edge of the message area, right above the opaque input panel.
+                            // Text dissolves into the theme background (alpha 0 -> 1) before it reaches the panel.
+                            // Shown only while the list overflows (animated); with a short list nothing is under it.
                             Box(
                                 Modifier
                                     .align(Alignment.BottomCenter)
                                     .offset { IntOffset(0, -panelHeightPx) }
                                     .fillMaxWidth()
-                                    .height(40.dp)
+                                    .height(48.dp)
                                     .graphicsLayer { alpha = scrimAlpha }
                                     .background(
                                         Brush.verticalGradient(
                                             0f to scrimBase.copy(alpha = 0f),
-                                            0.6f to scrimBase.copy(alpha = 0.18f),
-                                            1f to scrimBase.copy(alpha = 0.42f)
+                                            0.5f to scrimBase.copy(alpha = 0.55f),
+                                            1f to scrimBase.copy(alpha = 1f)
                                         )
                                     )
                             )
@@ -385,6 +385,7 @@ fun ChatScreen(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .onSizeChanged { panelHeightPx = it.height }
+                                .background(scrimBase)
                                 .navigationBarsPadding()
                                 .imePadding()
                                 .padding(bottom = 8.dp)
