@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.aichat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 21
-        versionName = "2.0.9"
+        versionCode = 22
+        versionName = "2.1.0"
     }
 
     // One permanent debug key for every CI build (committed in app/debug.keystore).
@@ -100,4 +100,5 @@ dependencies {
     // Markdown rendering for assistant messages (Markwon)
     implementation("io.noties.markwon:core:4.6.2")
     implementation("io.noties.markwon:linkify:4.6.2")
+    implementation("io.noties.markwon:ext-tables:4.6.2")
 }
