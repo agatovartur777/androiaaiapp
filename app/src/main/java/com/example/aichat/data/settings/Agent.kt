@@ -18,5 +18,7 @@ data class Agent(
     val providerId: String,
     val model: String,
     val systemPrompt: String = "",
-    val temperature: Float = 0.7f
+    val temperature: Float = 0.7f,
+    /** Absolute path of the 256x256 avatar in filesDir/avatars, or null (old records). */
+    val avatarPath: String? = null
 )
