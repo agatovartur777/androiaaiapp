@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -160,7 +161,13 @@ fun ProviderEditorScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("Аватар", style = MaterialTheme.typography.bodyLarge, color = glass)
+                            Text(
+                                name.ifBlank { "Новый API" },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = glass,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Text(
                                 "Нажмите, чтобы изменить",
                                 style = MaterialTheme.typography.bodySmall,
