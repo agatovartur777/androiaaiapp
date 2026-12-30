@@ -33,7 +33,7 @@ fun LiquidGlassBackground(
     content: @Composable () -> Unit
 ) {
     val dark = LocalIsDarkTheme.current
-    val contentColor = if (dark) Color.White else Color(0xFF1C1B2E)
+    val contentColor = if (dark) Color.White else Color(0xFF102A3C)
 
     CompositionLocalProvider(
         LocalGlassDark provides dark,
@@ -47,28 +47,28 @@ fun LiquidGlassBackground(
                         // Neon night: #06040F -> #0E0824 -> #161036 with violet/magenta top-right, cyan bottom-left.
                         drawRect(
                             Brush.linearGradient(
-                                colors = listOf(Color(0xFF06040F), Color(0xFF0E0824), Color(0xFF161036)),
+                                colors = listOf(Color(0xFF050A14), Color(0xFF07111F), Color(0xFF0C1B2E)),
                                 start = Offset(0f, size.height),
                                 end = Offset(size.width, 0f)
                             )
                         )
                         drawRect(
                             Brush.radialGradient(
-                                colors = listOf(Color(0x558B5CF6), Color(0x008B5CF6)),
+                                colors = listOf(Color(0x5514B8A6), Color(0x0014B8A6)),
                                 center = Offset(size.width * 0.85f, size.height * 0.05f),
                                 radius = size.maxDimension * 0.6f
                             )
                         )
                         drawRect(
                             Brush.radialGradient(
-                                colors = listOf(Color(0x40D946EF), Color(0x00D946EF)),
+                                colors = listOf(Color(0x403B82F6), Color(0x003B82F6)),
                                 center = Offset(size.width * 0.95f, size.height * 0.25f),
                                 radius = size.maxDimension * 0.4f
                             )
                         )
                         drawRect(
                             Brush.radialGradient(
-                                colors = listOf(Color(0x3806B6D4), Color(0x0006B6D4)),
+                                colors = listOf(Color(0x3814B8A6), Color(0x0014B8A6)),
                                 center = Offset(0f, size.height),
                                 radius = size.maxDimension * 0.55f
                             )
@@ -77,7 +77,7 @@ fun LiquidGlassBackground(
                         // Light: #F6F4FF -> #EAE8FF with a soft white glow at the top.
                         drawRect(
                             Brush.linearGradient(
-                                colors = listOf(Color(0xFFF6F4FF), Color(0xFFEAE8FF)),
+                                colors = listOf(Color(0xFFF2F8FA), Color(0xFFE1EEF5)),
                                 start = Offset(0f, size.height),
                                 end = Offset(size.width, 0f)
                             )
@@ -103,7 +103,7 @@ fun LiquidGlassBackground(
  */
 @Composable
 fun glassContentForTheme(): Color =
-    if (LocalIsDarkTheme.current) Color.White else Color(0xFF1C1B2E)
+    if (LocalIsDarkTheme.current) Color.White else Color(0xFF102A3C)
 
 /**
  * Backdrop colour of the CURRENT theme: the fade under the input panel and the history drawer.
