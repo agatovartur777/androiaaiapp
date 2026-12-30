@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.aichat.data.settings.ApiProvider
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material.icons.filled.Star
 
 /**
  * Add / edit dialog for an API profile. Opens with scale + fade, and validates
@@ -56,6 +72,9 @@ fun ProviderEditorDialog(
     var apiKey by remember { mutableStateOf(initial.apiKey) }
     var model by remember { mutableStateOf(initial.selectedModel) }
     var showKey by remember { mutableStateOf(false) }
+    var avatarPath by remember { mutableStateOf(initial.avatarPath) }
+    var showAvatarSheet by remember { mutableStateOf(false) }
+    val pickAvatar = rememberAvatarPicker(initial.id) { avatarPath = it }
 
     val trimmedUrl = baseUrl.trim()
     val nameError = name.isBlank()
@@ -73,6 +92,14 @@ fun ProviderEditorDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        if (showAvatarSheet) {
+            AvatarSheet(
+                hasAvatar = avatarPath != null,
+                onPick = { showAvatarSheet = false; pickAvatar() },
+                onRemove = { deleteAvatarFile(avatarPath); avatarPath = null; showAvatarSheet = false },
+                onDismiss = { showAvatarSheet = false }
+            )
+        }
         AnimatedVisibility(
             visibleState = visible,
             enter = fadeIn(tween(220)) + scaleIn(
@@ -90,16 +117,45 @@ fun ProviderEditorDialog(
                 tonalElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .imePadding()
                     .padding(20.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = if (isNew) "Новый API" else "Редактировать API",
                         style = MaterialTheme.typography.titleLarge
                     )
+
+                    // Avatar: tap to change or remove. Without a photo the provider keeps its star icon.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .clickable { showAvatarSheet = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bitmap = rememberAvatarBitmap(avatarPath)
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                            } else {
+                                Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFA78BFA), modifier = Modifier.size(24.dp))
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text("Аватар", style = MaterialTheme.typography.bodyMedium)
+                    }
 
                     OutlinedTextField(
                         value = name,
@@ -163,7 +219,8 @@ fun ProviderEditorDialog(
                                         name = name.trim(),
                                         baseUrl = trimmedUrl.trimEnd('/'),
                                         apiKey = apiKey.trim(),
-                                        selectedModel = com.example.aichat.data.model.normalizeModelId(model)
+                                        selectedModel = com.example.aichat.data.model.normalizeModelId(model),
+                                        avatarPath = avatarPath
                                     )
                                 )
                             }
