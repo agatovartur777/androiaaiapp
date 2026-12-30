@@ -131,6 +131,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import com.example.aichat.ui.components.AvatarCircle
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.animateFloatAsState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -178,27 +180,14 @@ fun ChatScreen(
 
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
-            listState.scrollToItem(state.messages.lastIndex)
+            // Reversed list: index 0 is the newest message, drawn at the bottom.
+            listState.scrollToItem(0)
         }
     }
 
-    // Follow the streaming text without recomposing this screen on every chunk.
-    // Auto-scroll during typing: sampled (about 8 times a second), instant (no animation),
-    // only while the list is already at its bottom, and only when the setting allows it.
-    LaunchedEffect(Unit) {
-        snapshotFlow { viewModel.displayedText.value.length }
-            .sample(125L)
-            .collect {
-                if (!autoScrollOn.value) return@collect
-                if (!viewModel.state.value.isStreaming) return@collect
-                val info = listState.layoutInfo
-                val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return@collect
-                if (lastVisible.index != info.totalItemsCount - 1) return@collect
-                val bottom = info.viewportEndOffset - info.afterContentPadding
-                val overflow = (lastVisible.offset + lastVisible.size) - bottom
-                if (overflow > 0) listState.scrollBy(overflow.toFloat())
-            }
-    }
+    // Auto-scroll while typing: the list is reversed (newest at the bottom anchor), so a growing
+    // reply keeps its end in view by itself. The setting is still respected: when it is off,
+    // nothing follows the text, the user keeps the scroll position.
 
     // Light haptic tick while the answer is typed out. Stops when streaming ends or the screen leaves.
     LaunchedEffect(streaming, typeHapticsOn) {
@@ -328,16 +317,18 @@ fun ChatScreen(
                                 EmptyState(Modifier.align(Alignment.Center))
                             }
 
+                            val listItems = remember(state.messages) { state.messages.asReversed() }
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(horizontal = 12.dp)
                                     .pointerInput(Unit) { detectTapGestures { openMenuId = null } },
-                                contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp),
-                                verticalArrangement = Arrangement.Bottom
+                                // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
+                                reverseLayout = true,
+                                contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
                             ) {
-                                items(state.messages, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
+                                items(listItems, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
                                     MessageRow(
                                         message = message,
                                         displayed = if (message.isStreaming) viewModel.displayedText else null,
@@ -350,12 +341,21 @@ fun ChatScreen(
                                 }
                             }
 
-                            // Soft fade above the panel: text dissolves into the background, no hard edge.
+                            // Soft fade above the panel: shown only when the list overflows (can scroll).
+                            val overflowing by remember {
+                                derivedStateOf { listState.canScrollBackward || listState.canScrollForward }
+                            }
+                            val scrimAlpha by animateFloatAsState(
+                                targetValue = if (overflowing) 1f else 0f,
+                                animationSpec = tween(200),
+                                label = "scrimFade"
+                            )
                             Box(
                                 Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
                                     .height(160.dp)
+                                    .graphicsLayer { alpha = scrimAlpha }
                                     .background(
                                         Brush.verticalGradient(
                                             listOf(
