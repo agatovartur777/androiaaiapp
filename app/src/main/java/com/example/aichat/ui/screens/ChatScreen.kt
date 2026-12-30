@@ -50,6 +50,7 @@ import com.example.aichat.AiChatApplication
 import com.example.aichat.ui.components.chatBodyStyle
 import com.example.aichat.ui.components.backdropBase
 import com.example.aichat.ui.components.glassContentForTheme
+import com.example.aichat.ui.components.drawLiquidBackdrop
 import com.example.aichat.ui.theme.HackedFontFamily
 import java.util.Calendar
 
@@ -110,6 +111,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -244,6 +246,9 @@ fun ChatScreen(
     val listBlurThrottle = remember { BlurThrottle(60L) }
     val headerBlurEffect = remember { BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX) }
     val blurPathOn = HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val glassDark = LocalGlassDark.current
+    // Size of the message area (the whole screen minus the bottom inset): the backdrop is painted into it.
+    var listAreaPx by remember { mutableStateOf(IntSize.Zero) }
 
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -291,6 +296,7 @@ fun ChatScreen(
                             Box(
                                 Modifier
                                     .fillMaxSize()
+                                    .onSizeChanged { listAreaPx = it }
                                     .clipToBounds()
                                     .drawWithContent {
                                         // The list is copied into its layer at most every 60 ms, and only when the header blur needs it.
@@ -352,7 +358,15 @@ fun ChatScreen(
                                                 }
                                                 if (headerBlurThrottle.due(SystemClock.uptimeMillis())) {
                                                     // Recorded taller than the bar: the blur gets real pixels at the bottom edge, so it is not weaker there.
-                                                    headerBlurLayer.record(IntSize(w, h + BLUR_EXTRA_PX)) { drawLayer(listLayer) }
+                                                    val area = listAreaPx
+                                                    headerBlurLayer.record(IntSize(w, h + BLUR_EXTRA_PX)) {
+                                                        // Backdrop first: the blurred copy is opaque everywhere, so sharp text
+                                                        // under the header (user AND assistant replies) cannot show through it.
+                                                        if (area.width > 0) {
+                                                            drawLiquidBackdrop(Size(area.width.toFloat(), area.height.toFloat()), glassDark)
+                                                        }
+                                                        drawLayer(listLayer)
+                                                    }
                                                 }
                                                 clipRect(0f, 0f, size.width, size.height) { drawLayer(headerBlurLayer) }
                                             } catch (e: Exception) {
