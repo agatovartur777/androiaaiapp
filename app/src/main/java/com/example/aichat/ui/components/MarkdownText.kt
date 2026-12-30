@@ -13,7 +13,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
+import io.noties.markwon.core.MarkwonTheme
 import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.linkify.LinkifyPlugin
 
@@ -35,6 +37,15 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
             Markwon.builder(context)
                 .usePlugin(LinkifyPlugin.create())
                 .usePlugin(TablePlugin.create(tableThemeConfigure(context, color)))
+                .usePlugin(object : AbstractMarkwonPlugin() {
+                    // Code blocks and inline code keep their monospace text but no tinted plate:
+                    // the bubble has one background.
+                    override fun configureTheme(builder: MarkwonTheme.Builder) {
+                        builder
+                            .codeBackgroundColor(TRANSPARENT_COLOR)
+                            .codeBlockBackgroundColor(TRANSPARENT_COLOR)
+                    }
+                })
                 .build()
         }.getOrNull()
     }
@@ -83,10 +94,14 @@ private fun tableThemeConfigure(context: Context, textColor: Int): TablePlugin.T
             .tableBorderWidth((1f * density).toInt().coerceAtLeast(1))
             .tableBorderColor(withAlpha(textColor, 0.20f))
             .tableCellPadding((10f * density).toInt())
-            .tableHeaderRowBackgroundColor(withAlpha(textColor, 0.12f))
-            .tableOddRowBackgroundColor(withAlpha(textColor, 0.05f))
-            .tableEvenRowBackgroundColor(withAlpha(textColor, 0f))
+            // No row or header tint: the table sits on the bubble's own background.
+            .tableHeaderRowBackgroundColor(TRANSPARENT_COLOR)
+            .tableOddRowBackgroundColor(TRANSPARENT_COLOR)
+            .tableEvenRowBackgroundColor(TRANSPARENT_COLOR)
     }
+
+/** Fully transparent background for code and table cells. */
+private const val TRANSPARENT_COLOR = android.graphics.Color.TRANSPARENT
 
 /** Same RGB as [color] with the given alpha (0..1). */
 private fun withAlpha(color: Int, alpha: Float): Int =
