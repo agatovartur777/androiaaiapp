@@ -231,15 +231,16 @@ fun ChatScreen(
     }
 
     // ONE blur for the whole screen: the list is recorded into listLayer; blurLayer = backdrop + list, blurred once
-    // by a single BlurEffect, re-recorded at most every 60 ms by a single throttle. The header bar and the input
+    // by a single BlurEffect, re-recorded at most every 90 ms (event-driven, see the blur trigger below). The header bar and the input
     // capsule both draw this SAME layer, each clipped to its own shape. Replies, tables and code are under it too.
     val listLayer = rememberGraphicsLayer()
     val blurLayer = rememberGraphicsLayer()
-    val blurThrottle = remember { BlurThrottle(60L) }
     val blurEffect = remember { BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX) }
-    val blurTickCounter = remember { IntArray(1) }
-    // Written after each re-record (never read in the list), so the header and the capsule redraw with the fresh blur.
+    // Revision of the blur: bumped by the event flow below (scroll / stream / content change, at most every 90 ms,
+    // never while a drawer or chat-shift animation runs). Header, capsule and list redraw when it changes.
     var blurTick by remember { mutableStateOf(0) }
+    // Last recorded revision and size (-1 = never). Read/written only in the list draw.
+    val lastBlurState = remember { IntArray(3) { -1 } }
     val blurPathOn = HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val glassDark = LocalGlassDark.current
     val headerExtendDp = HEADER_BLUR_EXTEND_DP.dp
@@ -286,6 +287,29 @@ fun ChatScreen(
                 label = "chatShift"
             )
 
+            // Blur update trigger. Only events feed it: scroll position, message count, streamed text length.
+            // Animations (drawer slide, chat shift) are excluded: the blur is simply not re-recorded during them,
+            // and the last sample after they end triggers one update. sample(90) is the throttle.
+            LaunchedEffect(blurPathOn) {
+                if (!blurPathOn) return@LaunchedEffect
+                snapshotFlow {
+                    val animating = slide != (if (drawerOpen) drawerWidth else 0.dp) ||
+                        chatShift != (if (drawerOpen) 48.dp else 0.dp)
+                    listOf<Any>(
+                        animating,
+                        listState.firstVisibleItemIndex,
+                        listState.firstVisibleItemScrollOffset,
+                        state.messages.size,
+                        viewModel.displayedText.value.length
+                    )
+                }
+                    .distinctUntilChanged()
+                    .sample(90L)
+                    .collect { key ->
+                        if (key[0] == false) blurTick++
+                    }
+            }
+
             Box(Modifier.fillMaxSize()) {
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -320,8 +344,13 @@ fun ChatScreen(
                                     .clipToBounds()
                                     .drawWithContent {
                                         // The list is copied into listLayer and, in the same step, the shared blurred copy is re-recorded.
-                                        // Both at most every 60 ms. The header and the capsule read blurLayer in their own draw.
-                                        if (blurPathOn && blurThrottle.due(SystemClock.uptimeMillis())) {
+                                        // Both only when the blur revision or the size changed. The header and the capsule read blurLayer in their own draw.
+                                        val w = size.width.roundToInt()
+                                        val h = size.height.roundToInt()
+                                        if (blurPathOn && (lastBlurState[0] != blurTick || lastBlurState[1] != w || lastBlurState[2] != h)) {
+                                            lastBlurState[0] = blurTick
+                                            lastBlurState[1] = w
+                                            lastBlurState[2] = h
                                             try {
                                                 listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
                                                     this@drawWithContent.drawContent()
@@ -334,8 +363,6 @@ fun ChatScreen(
                                                     drawLiquidBackdrop(size, glassDark)
                                                     drawLayer(listLayer)
                                                 }
-                                                blurTickCounter[0]++
-                                                blurTick = blurTickCounter[0]
                                             } catch (e: Exception) {
                                                 // Fallback: no blur this frame; the list is still drawn below.
                                             }
@@ -957,23 +984,11 @@ private fun LazyItemScope.MessageRow(
     }
 }
 
-private const val BLUR_PX = 16f
+private const val BLUR_PX = 12f
 /** Height of the soft fade at the bottom edge of the header bar. */
 private const val HEADER_FADE_DP = 40f
 /** How much lower the blur zone reaches under the header bar (dp). The bar itself does not move. */
 private const val HEADER_BLUR_EXTEND_DP = 32f
-/** Extra rows recorded under the bar so the blur has real pixels at its bottom edge. */
-
-/** Lets a blur layer be re-recorded at most once per [intervalMs]; in between the last recording is drawn. */
-private class BlurThrottle(private val intervalMs: Long = 45L) {
-    private var lastMs = 0L
-    fun due(nowMs: Long): Boolean {
-        if (lastMs != 0L && nowMs - lastMs < intervalMs) return false
-        lastMs = nowMs
-        return true
-    }
-}
-
 /**
  * Corner radius of the physical screen (top-right), from the system on API 31+; 28 dp otherwise or when
  * the window insets are not attached yet. Clamped to 20–32 dp.
