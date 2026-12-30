@@ -244,6 +244,8 @@ fun ChatScreen(
     // 0 = no blur drawn, 1 = full blur. Animated (fade out during the drawer / shift animation, fade in after it
     // and at start once the layer exists): the blur never switches on or off in one frame.
     val blurFade = remember { Animatable(0f) }
+    // Input-field plate fade-in: starts with the blur (same trigger, same 280 ms FastOutSlowIn), so plate and blur appear together.
+    val entryFade = remember { Animatable(0f) }
     // Revision of the blur: bumped by the event flow below (scroll / stream / content change, at most every 90 ms,
     // never while a drawer or chat-shift animation runs). Header, capsule and list redraw when it changes.
     var blurTick by remember { mutableStateOf(0) }
@@ -298,6 +300,15 @@ fun ChatScreen(
             // Read in the draw phase by the blur draws only (header, capsule), never in composition.
             blurGate.moving = {
                 slide != (if (drawerOpen) drawerWidth else 0.dp) || chatShift != (if (drawerOpen) 48.dp else 0.dp)
+            }
+
+            LaunchedEffect(blurPathOn) {
+                if (!blurPathOn) return@LaunchedEffect
+                snapshotFlow { blurTick > 0 }
+                    .distinctUntilChanged()
+                    .collectLatest { on ->
+                        if (on) entryFade.animateTo(1f, tween(durationMillis = 280, easing = FastOutSlowInEasing))
+                    }
             }
 
             // Blur fade: on = a layer exists (first revision) and no drawer / shift animation runs.
@@ -598,7 +609,8 @@ fun ChatScreen(
                                     tap()
                                     viewModel.stopStreaming()
                                 },
-                                blurModifier = inputBlurModifier
+                                blurModifier = inputBlurModifier,
+                                plateFade = { if (blurPathOn) entryFade.value else 1f }
                             )
                         }
                     }
@@ -923,10 +935,12 @@ private fun ChatInputBar(
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
-    blurModifier: Modifier = Modifier
+    blurModifier: Modifier = Modifier,
+    plateFade: () -> Float = { 1f }
 ) {
     val glassContent = LocalGlassContent.current
     val blurOn = INPUT_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val plateAlpha = plateFade()
     // Breathing caret: alpha 1.0 <-> 0.12 over 1.3 s. Only this input bar redraws.
     val cursorAlpha by rememberInfiniteTransition(label = "caret").animateFloat(
         initialValue = 1f,
@@ -941,7 +955,7 @@ private fun ChatInputBar(
             .then(blurModifier),
         shape = RoundedCornerShape(50),
         // With the blur behind it the plate is a little more transparent; without blur it stays dense.
-        fill = denseGlassFill(LocalGlassDark.current).copy(alpha = if (blurOn) 0.65f else 0.92f)
+        fill = denseGlassFill(LocalGlassDark.current).copy(alpha = (if (blurOn) 0.65f else 0.92f) * plateAlpha)
     ) {
         Row(
             // Field is 56dp tall (Material3 min), button 44dp centred: top/bottom gap 2+6=8dp, right gap 8dp.
@@ -1005,11 +1019,11 @@ private fun LazyItemScope.MessageRow(
     onToggleMenu: () -> Unit,
     onCloseMenu: () -> Unit
 ) {
-    Box(if (message.isStreaming) Modifier else Modifier.animateItem()) {
+    // No animateItem() and no slide: a new row only fades in in place, neighbours are never moved by an animation.
+    Box(Modifier) {
         AnimatedVisibility(
             visible = true,
-            enter = fadeIn(animationSpec = tween(250)) +
-                slideInVertically(initialOffsetY = { it / 3 }),
+            enter = fadeIn(animationSpec = tween(250)),
             exit = fadeOut()
         ) {
             MessageBubble(
