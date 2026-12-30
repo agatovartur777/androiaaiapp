@@ -133,6 +133,9 @@ import androidx.compose.animation.core.RepeatMode
 import com.example.aichat.ui.components.AvatarCircle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.layout.onSizeChanged
+import com.example.aichat.ui.components.springClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -317,6 +320,8 @@ fun ChatScreen(
                                 EmptyState(Modifier.align(Alignment.Center))
                             }
 
+                            // Height of the input panel, so the fade can sit right above it.
+                            var panelHeightPx by remember { mutableStateOf(0) }
                             val listItems = remember(state.messages) { state.messages.asReversed() }
                             LazyColumn(
                                 state = listState,
@@ -341,7 +346,8 @@ fun ChatScreen(
                                 }
                             }
 
-                            // Soft fade above the panel: shown only when the list overflows (can scroll).
+                            // Soft fade right above the input panel. Shown only when the list overflows
+                            // (something can scroll); animated in/out. Stops: 0 -> 0, 0.5 -> 0.25, 1 -> 0.6.
                             val overflowing by remember {
                                 derivedStateOf { listState.canScrollBackward || listState.canScrollForward }
                             }
@@ -353,16 +359,15 @@ fun ChatScreen(
                             Box(
                                 Modifier
                                     .align(Alignment.BottomCenter)
+                                    .offset { IntOffset(0, -panelHeightPx) }
                                     .fillMaxWidth()
-                                    .height(160.dp)
+                                    .height(44.dp)
                                     .graphicsLayer { alpha = scrimAlpha }
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(
-                                                scrimBase.copy(alpha = 0f),
-                                                scrimBase.copy(alpha = 0.85f),
-                                                scrimBase.copy(alpha = 0.98f)
-                                            )
+                                            0f to scrimBase.copy(alpha = 0f),
+                                            0.5f to scrimBase.copy(alpha = 0.25f),
+                                            1f to scrimBase.copy(alpha = 0.6f)
                                         )
                                     )
                             )
@@ -378,6 +383,7 @@ fun ChatScreen(
                         Column(
                             Modifier
                                 .fillMaxWidth()
+                                .onSizeChanged { panelHeightPx = it.height }
                                 .background(scrimBase.copy(alpha = 0.96f))
                                 .navigationBarsPadding()
                                 .imePadding()
@@ -526,7 +532,10 @@ private fun HistoryDrawer(
 
         Spacer(Modifier.height(8.dp))
 
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 8.dp)
+        ) {
             if (groups.isEmpty()) {
                 item(key = "empty") {
                     Text(
@@ -545,8 +554,15 @@ private fun HistoryDrawer(
                         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
                     )
                 }
-                items(list, key = { it.id }) { chat ->
-                    Box(Modifier.animateItem()) {
+                itemsIndexed(list, key = { _, chat -> chat.id }) { index, chat ->
+                    Column(Modifier.animateItem()) {
+                        if (index > 0) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                thickness = 1.dp,
+                                color = glass.copy(alpha = 0.10f)
+                            )
+                        }
                         ChatRow(
                             chat = chat,
                             active = chat.id == currentChatId,
@@ -559,7 +575,9 @@ private fun HistoryDrawer(
         }
 
         Spacer(Modifier.height(8.dp))
-        NewChatButton(onClick = onNewChat, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            NewChatButton(onClick = onNewChat)
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             "AI Room",
@@ -581,7 +599,7 @@ private fun ChatRow(chat: Chat, active: Boolean, onClick: () -> Unit, onDelete: 
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
+            .padding(vertical = 3.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(if (active) activeBrush else SolidColor(Color.Transparent))
             .clickable(onClick = onClick)
@@ -596,32 +614,33 @@ private fun ChatRow(chat: Chat, active: Boolean, onClick: () -> Unit, onDelete: 
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
             Icon(
                 Icons.Filled.Delete,
                 contentDescription = "Удалить",
-                tint = glass.copy(alpha = 0.7f),
+                tint = glass.copy(alpha = 0.5f),
                 modifier = Modifier.size(18.dp)
             )
         }
     }
 }
 
+/** Round «+» button, 56 dp, accent gradient. Spring press feedback and tap haptics via springClickable. */
 @Composable
 private fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF8B5CF6), Color(0xFF38BDF8))))
-            .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF38BDF8))))
+            .springClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            "+ НОВЫЙ ЧАТ",
-            fontFamily = HackedFontFamily,
-            fontSize = 14.sp,
-            color = Color.White
+        Icon(
+            Icons.Filled.Add,
+            contentDescription = "Новый чат",
+            tint = Color.White,
+            modifier = Modifier.size(26.dp)
         )
     }
 }
