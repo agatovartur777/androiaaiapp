@@ -257,7 +257,7 @@ private fun AddApiButton(onClick: () -> Unit) {
             .clip(RoundedCornerShape(20.dp))
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF3B82F6))
+                    listOf(Color(0xFF14B8A6), Color(0xFF2563EB), Color(0xFF3B82F6))
                 )
             )
             .springClickable(onClick = onClick)
@@ -424,7 +424,7 @@ private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onS
         options.forEach { (key, label) ->
             val active = key == selected
             val fill: Brush = if (active) {
-                Brush.horizontalGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB)))
+                Brush.horizontalGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
             } else {
                 SolidColor(Color.Transparent)
             }
@@ -473,7 +473,7 @@ private fun AgentsEntryButton(onClick: () -> Unit) {
             .clip(RoundedCornerShape(20.dp))
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF55556E), Color(0xFF3F4156))
+                    listOf(Color(0xFF3D5A6E), Color(0xFF2B3F52))
                 )
             )
             .springClickable(onClick = onClick)
