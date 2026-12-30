@@ -183,7 +183,7 @@ fun ModelPickerPopup(
     onDismiss: () -> Unit
 ) {
     val dark = LocalGlassDark.current
-    val text = if (dark) Color.White else Color(0xFF1C1B2E)
+    val text = if (dark) Color.White else Color(0xFF102A3C)
     val density = LocalDensity.current
     val gapPx = with(density) { 8.dp.roundToPx() }
     val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp
@@ -236,8 +236,8 @@ fun ModelPickerPopup(
                     .shadow(16.dp, shape, ambientColor = Color(0x59115E59), spotColor = Color(0x99042F2E))
                     .clip(shape)
                     .background(
-                        if (dark) Color(0xFF16133F).copy(alpha = 0.88f)
-                        else Color(0xFFFAF9FF).copy(alpha = 0.95f)
+                        if (dark) Color(0xFF0C1B2E).copy(alpha = 0.88f)
+                        else Color(0xFFF2F8FA).copy(alpha = 0.95f)
                     )
                     .border(1.dp, glassEdgeBrush(dark), shape)
                     .padding(14.dp),
@@ -332,7 +332,7 @@ private fun ModelRow(
     modifier: Modifier = Modifier
 ) {
     val highlight by animateColorAsState(
-        targetValue = if (selected) Color(0xFF7C3AED).copy(alpha = 0.18f) else Color.Transparent,
+        targetValue = if (selected) Color(0xFF14B8A6).copy(alpha = 0.18f) else Color.Transparent,
         animationSpec = tween(200),
         label = "rowHighlight"
     )
@@ -372,7 +372,7 @@ private fun ModelRow(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = "Выбрано",
-                tint = Color(0xFF0D9488)
+                tint = Color(0xFF14B8A6)
             )
         }
     }
@@ -394,7 +394,7 @@ fun ProviderPickerPopup(
     onDismiss: () -> Unit
 ) {
     val dark = LocalGlassDark.current
-    val text = if (dark) Color.White else Color(0xFF1C1B2E)
+    val text = if (dark) Color.White else Color(0xFF102A3C)
     val density = LocalDensity.current
     val gapPx = with(density) { 8.dp.roundToPx() }
     val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp
@@ -453,8 +453,8 @@ fun ProviderPickerPopup(
                     .shadow(16.dp, shape, ambientColor = Color(0x59115E59), spotColor = Color(0x99042F2E))
                     .clip(shape)
                     .background(
-                        if (dark) Color(0xFF16133F).copy(alpha = 0.88f)
-                        else Color(0xFFFAF9FF).copy(alpha = 0.95f)
+                        if (dark) Color(0xFF0C1B2E).copy(alpha = 0.88f)
+                        else Color(0xFFF2F8FA).copy(alpha = 0.95f)
                     )
                     .border(1.dp, glassEdgeBrush(dark), shape)
                     .padding(14.dp),
