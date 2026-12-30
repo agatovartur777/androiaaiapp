@@ -203,7 +203,7 @@ fun ChatScreen(
 
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val drawerWidth = maxWidth * 0.8f
+            val drawerWidth = minOf(maxWidth * 0.85f, 320.dp)
             // Push drawer: the chat slides right by the drawer width, nothing is dimmed.
             val slide by animateDpAsState(
                 targetValue = if (drawerOpen) drawerWidth else 0.dp,
@@ -232,9 +232,6 @@ fun ChatScreen(
                 modifier = Modifier
                     .width(drawerWidth)
                     .fillMaxHeight()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(top = 8.dp, bottom = 8.dp)
                     .offset { IntOffset((slide - drawerWidth).roundToPx(), 0) }
             )
 
@@ -306,6 +303,16 @@ fun ChatScreen(
                 ) { padding ->
                     // Height of the input panel (set by the panel Column below), so the fade sits right above it.
                     var panelHeightPx by remember { mutableStateOf(0) }
+                    // Fade is shown only while the list overflows; the panel's top uses the same alpha,
+                    // so the fade joins the panel without an edge.
+                    val overflowing by remember {
+                        derivedStateOf { listState.canScrollBackward || listState.canScrollForward }
+                    }
+                    val scrimAlpha by animateFloatAsState(
+                        targetValue = if (overflowing) 1f else 0f,
+                        animationSpec = tween(200),
+                        label = "scrimFade"
+                    )
                     // Layout: message list on top (weight), input panel at the bottom. They never overlap:
                     // the list ends where the panel starts, and the panel rises above the keyboard.
                     Column(
@@ -348,14 +355,6 @@ fun ChatScreen(
 
                             // Soft fade right above the input panel. Shown only when the list overflows
                             // (something can scroll); animated in/out. Stops: 0 -> 0, 0.5 -> 0.25, 1 -> 0.6.
-                            val overflowing by remember {
-                                derivedStateOf { listState.canScrollBackward || listState.canScrollForward }
-                            }
-                            val scrimAlpha by animateFloatAsState(
-                                targetValue = if (overflowing) 1f else 0f,
-                                animationSpec = tween(200),
-                                label = "scrimFade"
-                            )
                             Box(
                                 Modifier
                                     .align(Alignment.BottomCenter)
@@ -384,7 +383,12 @@ fun ChatScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .onSizeChanged { panelHeightPx = it.height }
-                                .background(scrimBase.copy(alpha = 0.96f))
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to scrimBase.copy(alpha = 0.6f * scrimAlpha),
+                                        1f to scrimBase.copy(alpha = 0.92f)
+                                    )
+                                )
                                 .navigationBarsPadding()
                                 .imePadding()
                                 .padding(bottom = 8.dp)
@@ -484,6 +488,9 @@ private fun HistoryDrawer(
             .clip(drawerShape)
             .background(base.copy(alpha = if (dark) 0.94f else 0.97f))
             .border(1.dp, glassEdgeBrush(dark), drawerShape)
+            // Full-height sheet: the glass fills the whole screen height, only the content is inset.
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -575,7 +582,7 @@ private fun HistoryDrawer(
         }
 
         Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             NewChatButton(onClick = onNewChat)
         }
         Spacer(Modifier.height(6.dp))
@@ -584,7 +591,7 @@ private fun HistoryDrawer(
             fontFamily = HackedFontFamily,
             fontSize = 11.sp,
             color = glass.copy(alpha = 0.4f),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             textAlign = TextAlign.Center
         )
     }
