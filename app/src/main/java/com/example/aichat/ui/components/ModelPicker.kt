@@ -108,6 +108,7 @@ fun ModelChip(
     Row(
         modifier = modifier
             .widthIn(max = 230.dp)
+            .shadow(10.dp, shape, ambientColor = Color(0x596D28D9), spotColor = Color(0x661E1B4B))
             .clip(shape)
             .background(fill)
             .border(
