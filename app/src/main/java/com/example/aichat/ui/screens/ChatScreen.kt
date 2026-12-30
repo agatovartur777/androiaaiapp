@@ -107,6 +107,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
@@ -302,13 +304,14 @@ fun ChatScreen(
             // collectLatest restarts the fade if the state flips mid-way, so there is no hard switch.
             LaunchedEffect(blurPathOn) {
                 if (!blurPathOn) return@LaunchedEffect
-                snapshotFlow { blurTick > 0 && !blurGate.moving() }
+                // Target state, not the animated position: a spring overshoot used to flip the blur on and off.
+                snapshotFlow { blurTick > 0 && !drawerOpen }
                     .distinctUntilChanged()
                     .collectLatest { on ->
                         blurFade.animateTo(
                             targetValue = if (on) 1f else 0f,
                             animationSpec = tween(
-                                durationMillis = if (on) 240 else 120,
+                                durationMillis = if (on) 260 else 160,
                                 easing = FastOutSlowInEasing
                             )
                         )
@@ -1033,21 +1036,28 @@ private const val HEADER_FADE_DP = 40f
 /** How much lower the blur zone reaches under the header bar (dp). The bar itself does not move. */
 private const val HEADER_BLUR_EXTEND_DP = 32f
 /**
- * Corner radius of the physical screen at the given corner, from the system on API 31+; 28 dp otherwise or when
- * the window insets are not attached yet. Clamped to 20–32 dp.
+ * Corner radius of the physical screen at [position], in dp (API 31+, RoundedCorner from the root window insets).
+ * The insets are attached only after the first frame, so they are polled per frame until they exist (not read once).
+ * Fallback 28 dp when the system reports no corner or on API < 31. No upper cap at 32 dp: the screen's own radius
+ * is used, so the drawer never sits outside a real screen corner. Lower/upper sanity bounds: 20–72 dp.
  */
 @Composable
 private fun rememberScreenCornerRadius(position: Int): Dp {
     val view = LocalView.current
     val density = LocalDensity.current.density
-    return remember(view, density, position) {
-        var dp = 28f
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val px = view.rootWindowInsets?.getRoundedCorner(position)?.radius ?: 0
-            if (px > 0) dp = px / density
+    val radiusDp by produceState(initialValue = 28.dp, view, position, density) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@produceState
+        repeat(120) {
+            val insets = view.rootWindowInsets
+            if (insets != null) {
+                val px = insets.getRoundedCorner(position)?.radius ?: 0
+                value = if (px > 0) (px / density).dp else 28.dp
+                return@produceState
+            }
+            withFrameNanos { }
         }
-        dp.coerceIn(20f, 32f).dp
     }
+    return radiusDp.coerceIn(20.dp, 72.dp)
 }
 
 private const val HEADER_BLUR_ON = true
