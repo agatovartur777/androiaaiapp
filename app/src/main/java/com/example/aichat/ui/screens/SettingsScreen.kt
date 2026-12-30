@@ -1,5 +1,8 @@
 package com.example.aichat.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import com.example.aichat.ui.components.screenEnter
+import com.example.aichat.ui.components.screenExit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +89,8 @@ fun SettingsScreen(
     val providers by viewModel.providers.collectAsStateWithLifecycle()
     val glassContent = glassContentForTheme()
     var editor by remember { mutableStateOf<EditorRequest?>(null) }
+    // Drives the open/close animation; `editor` keeps the content alive while it plays out.
+    var editorVisible by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var showLog by remember { mutableStateOf(false) }
     var crashReport by remember { mutableStateOf(CrashLog.read(context)) }
@@ -161,6 +166,7 @@ fun SettingsScreen(
                                         provider = ApiProvider(name = "Новый API", baseUrl = "https://"),
                                         isNew = true
                                     )
+                                    editorVisible = true
                                 }
                             )
                             AgentsEntryButton(onClick = onOpenAgents)
@@ -168,7 +174,10 @@ fun SettingsScreen(
                                 ProviderCard(
                                     provider = provider,
                                     onActivate = { viewModel.setActive(provider.id) },
-                                    onEdit = { editor = EditorRequest(provider = provider, isNew = false) },
+                                    onEdit = {
+                                        editor = EditorRequest(provider = provider, isNew = false)
+                                        editorVisible = true
+                                    },
                                     onDelete = { viewModel.delete(provider.id) },
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -234,16 +243,23 @@ fun SettingsScreen(
             )
         }
 
-        editor?.let { request ->
-            ProviderEditorScreen(
-                initial = request.provider,
-                isNew = request.isNew,
-                onDismiss = { editor = null },
-                onSave = { saved ->
-                    viewModel.save(saved, request.isNew)
-                    editor = null
-                }
-            )
+        AnimatedVisibility(
+            visible = editorVisible,
+            modifier = Modifier.fillMaxSize(),
+            enter = screenEnter(forward = true),
+            exit = screenExit(forward = false)
+        ) {
+            editor?.let { request ->
+                ProviderEditorScreen(
+                    initial = request.provider,
+                    isNew = request.isNew,
+                    onDismiss = { editorVisible = false },
+                    onSave = { saved ->
+                        viewModel.save(saved, request.isNew)
+                        editorVisible = false
+                    }
+                )
+            }
         }
     }
 }
