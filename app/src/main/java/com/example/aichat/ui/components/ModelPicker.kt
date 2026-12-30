@@ -109,13 +109,13 @@ fun ModelChip(
     Row(
         modifier = modifier
             .widthIn(max = 230.dp)
-            .shadow(10.dp, shape, ambientColor = Color(0x596D28D9), spotColor = Color(0x661E1B4B))
+            .shadow(10.dp, shape, ambientColor = Color(0x59115E59), spotColor = Color(0x66042F2E))
             .clip(shape)
             .background(fill)
             .border(
                 1.dp,
                 if (dark) Brush.linearGradient(
-                    listOf(Color(0xFFA78BFA).copy(alpha = 0.75f), Color(0xFF38BDF8).copy(alpha = 0.6f))
+                    listOf(Color(0xFF5EEAD4).copy(alpha = 0.75f), Color(0xFF2563EB).copy(alpha = 0.6f))
                 ) else SolidColor(edge),
                 shape
             )
@@ -135,7 +135,7 @@ fun ModelChip(
             Icon(
                 imageVector = Icons.Filled.Star,
                 contentDescription = null,
-                tint = Color(0xFFA78BFA),
+                tint = Color(0xFF5EEAD4),
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -233,7 +233,7 @@ fun ModelPickerPopup(
                 Modifier
                     .onSizeChanged { heightPx = it.height }
                     .width(280.dp)
-                    .shadow(16.dp, shape, ambientColor = Color(0x596D28D9), spotColor = Color(0x991E1B4B))
+                    .shadow(16.dp, shape, ambientColor = Color(0x59115E59), spotColor = Color(0x99042F2E))
                     .clip(shape)
                     .background(
                         if (dark) Color(0xFF16133F).copy(alpha = 0.88f)
@@ -266,7 +266,7 @@ fun ModelPickerPopup(
                             .background(text.copy(alpha = 0.08f))
                             .border(
                                 1.dp,
-                                Brush.linearGradient(listOf(Color(0xFFA78BFA), Color(0xFF38BDF8))),
+                                Brush.linearGradient(listOf(Color(0xFF5EEAD4), Color(0xFF2563EB))),
                                 RoundedCornerShape(50)
                             )
                             .graphicsLayer { alpha = if (isLoading) pulse else 1f }
@@ -372,7 +372,7 @@ private fun ModelRow(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = "Выбрано",
-                tint = Color(0xFF8B5CF6)
+                tint = Color(0xFF0D9488)
             )
         }
     }
@@ -450,7 +450,7 @@ fun ProviderPickerPopup(
             Column(
                 Modifier
                     .width(280.dp)
-                    .shadow(16.dp, shape, ambientColor = Color(0x596D28D9), spotColor = Color(0x991E1B4B))
+                    .shadow(16.dp, shape, ambientColor = Color(0x59115E59), spotColor = Color(0x99042F2E))
                     .clip(shape)
                     .background(
                         if (dark) Color(0xFF16133F).copy(alpha = 0.88f)
