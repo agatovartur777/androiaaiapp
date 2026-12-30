@@ -598,9 +598,7 @@ fun ChatScreen(
                                     tap()
                                     viewModel.stopStreaming()
                                 },
-                                blurModifier = inputBlurModifier,
-                                // Same animated value as the capsule blur: plate and blur fade together, never apart.
-                                plateFade = { if (blurPathOn) blurFade.value else 1f }
+                                blurModifier = inputBlurModifier
                             )
                         }
                     }
@@ -925,12 +923,10 @@ private fun ChatInputBar(
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
-    blurModifier: Modifier = Modifier,
-    plateFade: () -> Float = { 1f }
+    blurModifier: Modifier = Modifier
 ) {
     val glassContent = LocalGlassContent.current
     val blurOn = INPUT_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val plateAlpha = plateFade()
     // Breathing caret: alpha 1.0 <-> 0.12 over 1.3 s. Only this input bar redraws.
     val cursorAlpha by rememberInfiniteTransition(label = "caret").animateFloat(
         initialValue = 1f,
@@ -945,7 +941,9 @@ private fun ChatInputBar(
             .then(blurModifier),
         shape = RoundedCornerShape(50),
         // With the blur behind it the plate is a little more transparent; without blur it stays dense.
-        fill = denseGlassFill(LocalGlassDark.current).copy(alpha = (if (blurOn) 0.65f else 0.92f) * plateAlpha)
+        // API 31+: no tinted plate, the blur alone is the background (it fades in on its own; the plate used to show
+        // first as a blue layer). API < 31 (no blur): dense fallback plate.
+        fill = denseGlassFill(LocalGlassDark.current).copy(alpha = if (blurOn) 0f else 0.92f)
     ) {
         Row(
             // Field is 56dp tall (Material3 min), button 44dp centred: top/bottom gap 2+6=8dp, right gap 8dp.
