@@ -80,6 +80,15 @@ import com.example.aichat.ui.components.LocalGlassDark
 import com.example.aichat.ui.components.glassContentForTheme
 import com.example.aichat.ui.components.springClickable
 import com.example.aichat.ui.theme.HackedFontFamily
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.ui.layout.ContentScale
+import com.example.aichat.ui.components.AvatarCircle
+import com.example.aichat.ui.components.AvatarSheet
+import com.example.aichat.ui.components.deleteAvatarFile
+import com.example.aichat.ui.components.rememberAvatarBitmap
+import com.example.aichat.ui.components.rememberAvatarPicker
 
 /** Agents list: create, edit, delete, and tap a card to make it the active agent. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -276,6 +285,11 @@ private fun AgentForm(
     var prompt by remember(initial?.id) { mutableStateOf(initial?.systemPrompt.orEmpty()) }
     var temperature by remember(initial?.id) { mutableStateOf(initial?.temperature ?: 0.7f) }
     var promptExpanded by remember { mutableStateOf(false) }
+    // Stable id for the avatar file of a new agent; it becomes the agent id on save.
+    val avatarId by remember { mutableStateOf(initial?.id ?: java.util.UUID.randomUUID().toString()) }
+    var avatarPath by remember(initial?.id) { mutableStateOf(initial?.avatarPath) }
+    var showAvatarSheet by remember { mutableStateOf(false) }
+    val pickAvatar = rememberAvatarPicker(avatarId) { avatarPath = it }
 
     val selectedProvider = providers.firstOrNull { it.id == providerId }
     val models by viewModel.models.collectAsStateWithLifecycle()
@@ -291,7 +305,7 @@ private fun AgentForm(
 
     val canSave = name.isNotBlank() && selectedProvider != null && model.isNotBlank()
     val save: () -> Unit = {
-        val base = initial ?: Agent(name = "", providerId = "", model = "")
+        val base = initial ?: Agent(id = avatarId, name = "", providerId = "", model = "")
         onSave(
             base.copy(
                 name = name.trim(),
@@ -299,15 +313,25 @@ private fun AgentForm(
                 providerId = providerId,
                 model = normalizeModelId(model),
                 systemPrompt = prompt.trim(),
-                temperature = temperature
+                temperature = temperature,
+                avatarPath = avatarPath
             )
         )
     }
 
+    if (showAvatarSheet) {
+        AvatarSheet(
+            hasAvatar = avatarPath != null,
+            onPick = { showAvatarSheet = false; pickAvatar() },
+            onRemove = { deleteAvatarFile(avatarPath); avatarPath = null; showAvatarSheet = false },
+            onDismiss = { showAvatarSheet = false }
+        )
+    }
     Box(modifier) {
         Column(
             Modifier
                 .fillMaxSize()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .padding(bottom = 96.dp), // room for the pinned bottom bar
@@ -317,7 +341,9 @@ private fun AgentForm(
                 name = name,
                 description = description,
                 providerName = selectedProvider?.name,
-                model = model
+                model = model,
+                avatarPath = avatarPath,
+                onAvatarClick = { showAvatarSheet = true }
             )
 
             FormSection("Основное") {
@@ -424,7 +450,7 @@ private fun AgentForm(
             canSave = canSave,
             onCancel = onCancel,
             onSave = save,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier.align(Alignment.BottomCenter).imePadding()
         )
     }
 }
@@ -454,7 +480,14 @@ private fun FormSection(title: String, content: @Composable ColumnScope.() -> Un
 
 /** Preview of the agent as it will look in the chat: avatar, name, description, provider/model badge. */
 @Composable
-private fun AgentPreview(name: String, description: String, providerName: String?, model: String) {
+private fun AgentPreview(
+    name: String,
+    description: String,
+    providerName: String?,
+    model: String,
+    avatarPath: String?,
+    onAvatarClick: () -> Unit
+) {
     val glass = LocalGlassContent.current
     val shape = RoundedCornerShape(20.dp)
     Row(
@@ -475,13 +508,22 @@ private fun AgentPreview(name: String, description: String, providerName: String
             Modifier
                 .size(56.dp)
                 .clip(CircleShape)
+                .clickable(onClick = onAvatarClick)
                 .background(
                     Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF06B6D4)))
                 ),
             contentAlignment = Alignment.Center
         ) {
+            val avatar = rememberAvatarBitmap(avatarPath)
             val letter = name.trim().firstOrNull()?.uppercaseChar()?.toString()
-            if (letter != null) {
+            if (avatar != null) {
+                Image(
+                    bitmap = avatar,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+            } else if (letter != null) {
                 Text(
                     letter,
                     color = Color.White,
@@ -792,6 +834,7 @@ private fun AgentCard(
             .border(1.5.dp, edge, shape),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        AvatarCircle(path = agent.avatarPath, size = 40.dp, modifier = Modifier.padding(start = 14.dp))
         Column(
             modifier = Modifier
                 .weight(1f)
