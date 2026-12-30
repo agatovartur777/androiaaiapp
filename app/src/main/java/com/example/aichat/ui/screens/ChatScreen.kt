@@ -311,7 +311,7 @@ fun ChatScreen(
                         blurFade.animateTo(
                             targetValue = if (on) 1f else 0f,
                             animationSpec = tween(
-                                durationMillis = if (on) 260 else 160,
+                                durationMillis = if (on) 280 else 200,
                                 easing = FastOutSlowInEasing
                             )
                         )
@@ -433,7 +433,9 @@ fun ChatScreen(
 
                             // Header: the list runs under this translucent bar. Blur (API 31+) is a copy of the
                             // list clipped to the header's own area and drawn UNDER the bar; the bar content is drawn last, sharp.
-                            val headerPlate = backdropBase().copy(alpha = if (LocalGlassDark.current) 0.22f else 0.18f)
+                            // API 31+: no tinted plate at all (the blurred copy already carries the backdrop; the plate
+                            // showed as a blue flash before the blur). API < 31 keeps the plate as the only fallback.
+                            val headerPlate = backdropBase().copy(alpha = if (blurPathOn) 0f else if (LocalGlassDark.current) 0.22f else 0.18f)
                             Box(
                                 Modifier
                                     .align(Alignment.TopCenter)
