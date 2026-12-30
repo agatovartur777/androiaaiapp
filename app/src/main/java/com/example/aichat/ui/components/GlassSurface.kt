@@ -50,8 +50,8 @@ fun GlassSurface(
                 .shadow(
                     elevation = 12.dp,
                     shape = shape,
-                    ambientColor = Color(0x596D28D9),
-                    spotColor = Color(0x661E1B4B)
+                    ambientColor = Color(0x59115E59),
+                    spotColor = Color(0x66042F2E)
                 )
                 .clip(shape)
                 .background(surface)
@@ -68,8 +68,8 @@ fun glassEdgeBrush(dark: Boolean): Brush =
     if (dark) {
         Brush.linearGradient(
             listOf(
-                Color(0xFFA78BFA).copy(alpha = 0.60f),
-                Color(0xFF38BDF8).copy(alpha = 0.40f),
+                Color(0xFF5EEAD4).copy(alpha = 0.60f),
+                Color(0xFF2563EB).copy(alpha = 0.40f),
                 Color.White.copy(alpha = 0.18f)
             )
         )
