@@ -59,6 +59,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -348,6 +352,128 @@ private fun ModelRow(
                 contentDescription = "Выбрано",
                 tint = Color(0xFF8B5CF6)
             )
+        }
+    }
+}
+
+/** One row of the provider / agent picker. */
+data class PickerRow(val id: String, val label: String, val selected: Boolean)
+
+/**
+ * Provider and agent menu of the chat top bar. Same glass plate, rows, highlight and tick
+ * as [ModelPickerPopup], opened under the top chip (right edges aligned). No system DropdownMenu.
+ */
+@Composable
+fun ProviderPickerPopup(
+    providers: List<PickerRow>,
+    agents: List<PickerRow>,
+    onSelectProvider: (String) -> Unit,
+    onSelectAgent: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val dark = LocalGlassDark.current
+    val text = if (dark) Color.White else Color(0xFF1C1B2E)
+    val density = LocalDensity.current
+    val gapPx = with(density) { 8.dp.roundToPx() }
+    val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp
+    val shape = RoundedCornerShape(20.dp)
+    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun close(then: (() -> Unit)? = null) {
+        pendingAction = then
+        visibleState.targetState = false
+    }
+
+    // Exit animation finished: run the pending selection, then remove the popup.
+    LaunchedEffect(visibleState.isIdle, visibleState.currentState) {
+        if (visibleState.isIdle && !visibleState.currentState) {
+            pendingAction?.invoke()
+            onDismiss()
+        }
+    }
+
+    val position = remember(gapPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                val x = (anchorBounds.right - popupContentSize.width).coerceIn(0, maxX)
+                return IntOffset(x, anchorBounds.bottom + gapPx)
+            }
+        }
+    }
+
+    Popup(
+        popupPositionProvider = position,
+        onDismissRequest = { close() },
+        properties = PopupProperties(focusable = true)
+    ) {
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = fadeIn(tween(160)) + scaleIn(
+                animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = 0.9f,
+                transformOrigin = TransformOrigin(1f, 0f)
+            ),
+            exit = fadeOut(tween(120)) + scaleOut(
+                targetScale = 0.9f,
+                transformOrigin = TransformOrigin(1f, 0f)
+            )
+        ) {
+            Column(
+                Modifier
+                    .width(280.dp)
+                    .shadow(16.dp, shape, ambientColor = Color(0x596D28D9), spotColor = Color(0x991E1B4B))
+                    .clip(shape)
+                    .background(
+                        if (dark) Color(0xFF16133F).copy(alpha = 0.88f)
+                        else Color(0xFFFAF9FF).copy(alpha = 0.95f)
+                    )
+                    .border(1.dp, glassEdgeBrush(dark), shape)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Провайдер", style = MaterialTheme.typography.titleMedium, color = text)
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxListHeight),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items(providers, key = { "p:" + it.id }) { row ->
+                        ModelRow(
+                            model = row.label,
+                            selected = row.selected,
+                            text = text,
+                            onClick = { close { onSelectProvider(row.id) } }
+                        )
+                    }
+                    if (agents.isNotEmpty()) {
+                        item(key = "agents-header") {
+                            Text(
+                                "Агенты",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = text.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                            )
+                        }
+                        items(agents, key = { "a:" + it.id }) { row ->
+                            ModelRow(
+                                model = row.label,
+                                selected = row.selected,
+                                text = text,
+                                onClick = { close { onSelectAgent(row.id) } }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
