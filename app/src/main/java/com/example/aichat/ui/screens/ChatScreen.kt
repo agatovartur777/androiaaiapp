@@ -250,7 +250,6 @@ fun ChatScreen(
     val blurPathOn = HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val glassDark = LocalGlassDark.current
     val headerExtendDp = HEADER_BLUR_EXTEND_DP.dp
-    val headerExtendPx = with(LocalDensity.current) { headerExtendDp.roundToPx() }
     // Size of the message area (the whole screen minus the bottom inset): the backdrop is painted into it.
     var listAreaPx by remember { mutableStateOf(IntSize.Zero) }
 
@@ -349,9 +348,8 @@ fun ChatScreen(
                                 Modifier
                                     .align(Alignment.TopCenter)
                                     .fillMaxWidth()
-                                    // The blur zone reaches headerExtendDp lower; the bar content keeps its place.
-                                    .padding(bottom = headerExtendDp)
-                                    .onSizeChanged { headerHeightPx = it.height - headerExtendPx }
+                                    // Full height of the blur zone (bar + headerExtendDp); the list starts below all of it.
+                                    .onSizeChanged { headerHeightPx = it.height }
                                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
                                         val w = size.width.roundToInt()
@@ -397,6 +395,8 @@ fun ChatScreen(
                                         // Bar content is drawn last, after the mask: sharp.
                                         drawContent()
                                     }
+                                    // Last in the chain: the modifiers above (blur, plate, mask) cover this strip too.
+                                    .padding(bottom = headerExtendDp)
                             ) {
                         TopAppBar(
                             title = {
@@ -947,7 +947,7 @@ private const val BLUR_PX = 16f
 /** Height of the soft fade at the bottom edge of the header bar. */
 private const val HEADER_FADE_DP = 40f
 /** How much lower the blur zone reaches under the header bar (dp). The bar itself does not move. */
-private const val HEADER_BLUR_EXTEND_DP = 12f
+private const val HEADER_BLUR_EXTEND_DP = 20f
 /** Extra rows recorded under the bar so the blur has real pixels at its bottom edge. */
 private const val BLUR_EXTRA_PX = 48
 
