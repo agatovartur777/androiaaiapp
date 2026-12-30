@@ -46,6 +46,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import com.example.aichat.ui.components.glassEdgeBrush
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -238,6 +239,9 @@ fun ChatScreen(
                 modifier = Modifier
                     .width(drawerWidth)
                     .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
                     .offset { IntOffset((slide - drawerWidth).roundToPx(), 0) }
             )
 
@@ -461,14 +465,15 @@ private fun HistoryDrawer(
 ) {
     val glass = LocalGlassContent.current
     val base = backdropBase()
+    val dark = LocalGlassDark.current
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
 
     Column(
         modifier
-            .background(base.copy(alpha = 0.98f))
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .clip(RoundedCornerShape(24.dp))
+            .background(base.copy(alpha = if (dark) 0.94f else 0.97f))
+            .border(1.dp, glassEdgeBrush(dark), RoundedCornerShape(24.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -537,12 +542,14 @@ private fun HistoryDrawer(
                     )
                 }
                 items(list, key = { it.id }) { chat ->
-                    ChatRow(
-                        chat = chat,
-                        active = chat.id == currentChatId,
-                        onClick = { onSelect(chat) },
-                        onDelete = { onDelete(chat) }
-                    )
+                    Box(Modifier.animateItem()) {
+                        ChatRow(
+                            chat = chat,
+                            active = chat.id == currentChatId,
+                            onClick = { onSelect(chat) },
+                            onDelete = { onDelete(chat) }
+                        )
+                    }
                 }
             }
         }
