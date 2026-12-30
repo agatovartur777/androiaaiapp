@@ -74,6 +74,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.ContentScale
 
 /**
  * Compact model button for the chat: shows the active profile's model, trimmed with an ellipsis.
@@ -84,6 +87,7 @@ fun ModelChip(
     modelName: String,
     expanded: Boolean,
     onClick: () -> Unit,
+    avatarPath: String? = null,
     modifier: Modifier = Modifier
 ) {
     val dark = LocalGlassDark.current
@@ -116,12 +120,22 @@ fun ModelChip(
             .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = Icons.Filled.Star,
-            contentDescription = null,
-            tint = Color(0xFFA78BFA),
-            modifier = Modifier.size(16.dp)
-        )
+        val avatar = rememberAvatarBitmap(avatarPath)
+        if (avatar != null) {
+            Image(
+                bitmap = avatar,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(18.dp).clip(CircleShape)
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = null,
+                tint = Color(0xFFA78BFA),
+                modifier = Modifier.size(16.dp)
+            )
+        }
         Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f, fill = false)) {
             Crossfade(
@@ -310,6 +324,7 @@ private fun ModelRow(
     model: String,
     selected: Boolean,
     text: Color,
+    avatarPath: String? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -327,6 +342,10 @@ private fun ModelRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (avatarPath != null) {
+            AvatarCircle(path = avatarPath, size = 24.dp)
+            Spacer(Modifier.width(10.dp))
+        }
         Text(
             text = model,
             modifier = Modifier.weight(1f),
@@ -357,7 +376,7 @@ private fun ModelRow(
 }
 
 /** One row of the provider / agent picker. */
-data class PickerRow(val id: String, val label: String, val selected: Boolean)
+data class PickerRow(val id: String, val label: String, val selected: Boolean, val avatarPath: String? = null)
 
 /**
  * Provider and agent menu of the chat top bar. Same glass plate, rows, highlight and tick
@@ -450,6 +469,7 @@ fun ProviderPickerPopup(
                         ModelRow(
                             model = row.label,
                             selected = row.selected,
+                            avatarPath = row.avatarPath,
                             text = text,
                             onClick = { close { onSelectProvider(row.id) } }
                         )
@@ -467,6 +487,7 @@ fun ProviderPickerPopup(
                             ModelRow(
                                 model = row.label,
                                 selected = row.selected,
+                                avatarPath = row.avatarPath,
                                 text = text,
                                 onClick = { close { onSelectAgent(row.id) } }
                             )
