@@ -149,7 +149,7 @@ fun ProviderEditorDialog(
                                     modifier = Modifier.matchParentSize()
                                 )
                             } else {
-                                Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFFA78BFA), modifier = Modifier.size(24.dp))
+                                Icon(Icons.Filled.Star, contentDescription = null, tint = Color(0xFF5EEAD4), modifier = Modifier.size(24.dp))
                             }
                         }
                         Spacer(Modifier.width(12.dp))
