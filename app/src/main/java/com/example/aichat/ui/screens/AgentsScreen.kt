@@ -496,7 +496,7 @@ private fun AgentPreview(
             .background(glass.copy(alpha = 0.10f))
             .border(
                 1.dp,
-                Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB))),
+                Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))),
                 shape
             )
             .padding(14.dp),
@@ -509,7 +509,7 @@ private fun AgentPreview(
                 .clip(CircleShape)
                 .clickable(onClick = onAvatarClick)
                 .background(
-                    Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF3B82F6)))
+                    Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB), Color(0xFF3B82F6)))
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -554,7 +554,7 @@ private fun AgentPreview(
                 Modifier
                     .widthIn(max = 120.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF0D9488).copy(alpha = 0.18f))
+                    .background(Color(0xFF14B8A6).copy(alpha = 0.18f))
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.End
             ) {
@@ -602,7 +602,7 @@ private fun GlassField(
             singleLine = singleLine,
             maxLines = maxLines,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = glass),
-            cursorBrush = SolidColor(Color(0xFF0D9488)),
+            cursorBrush = SolidColor(Color(0xFF14B8A6)),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
@@ -631,7 +631,7 @@ private fun ProfileChips(
             val active = provider.id == selectedId
             val shape = RoundedCornerShape(50)
             val edge = if (active) {
-                Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB)))
+                Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
             } else {
                 SolidColor(glass.copy(alpha = 0.16f))
             }
@@ -645,7 +645,7 @@ private fun ProfileChips(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (active) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF0D9488), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF14B8A6), modifier = Modifier.size(16.dp))
                 } else {
                     Icon(Icons.Filled.Star, contentDescription = null, tint = glass.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
                 }
@@ -689,7 +689,7 @@ private fun TemperatureBlock(value: Float, onChange: (Float) -> Unit) {
             steps = 9,
             colors = SliderDefaults.colors(
                 thumbColor = Color(0xFF5EEAD4),
-                activeTrackColor = Color(0xFF0D9488),
+                activeTrackColor = Color(0xFF14B8A6),
                 inactiveTrackColor = glass.copy(alpha = 0.18f)
             )
         )
@@ -731,7 +731,7 @@ private fun PromptBlock(
             value = text,
             onValueChange = onChange,
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = glass),
-            cursorBrush = SolidColor(Color(0xFF0D9488)),
+            cursorBrush = SolidColor(Color(0xFF14B8A6)),
             minLines = if (expanded) 8 else 4,
             maxLines = if (expanded) Int.MAX_VALUE else 4,
             modifier = Modifier.fillMaxWidth()
@@ -793,7 +793,7 @@ private fun EditorBottomBar(
                 .graphicsLayer { alpha = if (canSave) 1f else 0.5f }
                 .clip(shape)
                 .background(
-                    Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF3B82F6)))
+                    Brush.horizontalGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB), Color(0xFF3B82F6)))
                 )
                 .springClickable(enabled = canSave, onClick = onSave)
                 .padding(vertical = 14.dp),
@@ -819,7 +819,7 @@ private fun AgentCard(
     val shape = RoundedCornerShape(20.dp)
     val edge = Brush.linearGradient(
         listOf(
-            Color(0xFF0D9488).copy(alpha = if (active) 1f else 0.2f),
+            Color(0xFF14B8A6).copy(alpha = if (active) 1f else 0.2f),
             Color(0xFF2563EB).copy(alpha = if (active) 1f else 0.2f)
         )
     )
@@ -896,7 +896,7 @@ private fun CreateAgentButton(onClick: () -> Unit) {
             .clip(RoundedCornerShape(20.dp))
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF3B82F6))
+                    listOf(Color(0xFF14B8A6), Color(0xFF2563EB), Color(0xFF3B82F6))
                 )
             )
             .springClickable(onClick = onClick)
@@ -931,7 +931,7 @@ private fun ChoiceCard(title: String, subtitle: String?, selected: Boolean, onCl
     val glass = LocalGlassContent.current
     val shape = RoundedCornerShape(16.dp)
     val edge = if (selected) {
-        Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB)))
+        Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
     } else {
         SolidColor(glass.copy(alpha = 0.14f))
     }
@@ -964,7 +964,7 @@ private fun ChoiceCard(title: String, subtitle: String?, selected: Boolean, onCl
             }
         }
         if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF0D9488))
+            Icon(Icons.Filled.Check, contentDescription = null, tint = Color(0xFF14B8A6))
         }
     }
 }
