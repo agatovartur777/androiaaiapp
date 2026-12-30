@@ -1,5 +1,6 @@
 package com.example.aichat.ui.screens
 
+import com.example.aichat.ui.components.LiquidGlassBackground
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,11 +94,10 @@ fun ProviderEditorScreen(
 
     val dark = LocalGlassDark.current
     val glass = LocalGlassContent.current
-    val base = backdropBase()
     val pill = RoundedCornerShape(50)
 
-    // Opaque backdrop: the settings list underneath is not visible.
-    Box(Modifier.fillMaxSize().background(base)) {
+    // Same liquid-glass backdrop as the agent editor and the settings screen.
+    LiquidGlassBackground {
         Column(
             Modifier
                 .fillMaxSize()
