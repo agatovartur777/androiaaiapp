@@ -214,6 +214,7 @@ fun ChatScreen(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .offset { IntOffset(slide.roundToPx(), 0) }
             ) {
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -386,21 +387,27 @@ fun ChatScreen(
                     }
                 }
 
-                // While the drawer is open, a tap or a leftward drag on the chat closes it.
-                if (drawerOpen) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                detectTapGestures { drawerOpen = false }
-                            }
-                            .pointerInput(Unit) {
-                                detectHorizontalDragGestures { _, dragAmount ->
-                                    if (dragAmount < -6f) drawerOpen = false
+                // Dim layer over the chat: neutral theme scrim (no accent), alpha follows the slide.
+                // Dark 0.40, light 0.20. Taps/drags are handled only while the drawer is open.
+                val openFraction = (slide / drawerWidth).coerceIn(0f, 1f)
+                val dimAlpha = if (LocalGlassDark.current) 0.40f else 0.20f
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = dimAlpha * openFraction))
+                        .then(
+                            if (drawerOpen) Modifier
+                                .pointerInput(Unit) {
+                                    detectTapGestures { drawerOpen = false }
                                 }
-                            }
-                    )
-                }
+                                .pointerInput(Unit) {
+                                    detectHorizontalDragGestures { _, dragAmount ->
+                                        if (dragAmount < -6f) drawerOpen = false
+                                    }
+                                }
+                            else Modifier
+                        )
+                )
 
             HistoryDrawer(
                 chats = chats,
@@ -703,7 +710,8 @@ private fun ChatInputBar(
         fill = denseGlassFill(LocalGlassDark.current)
     ) {
         Row(
-            modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            // Field is 56dp tall (Material3 min), button 44dp centred: top/bottom gap 2+6=8dp, right gap 8dp.
+            modifier = Modifier.padding(start = 18.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val interaction = remember { MutableInteractionSource() }
