@@ -1,5 +1,17 @@
 package com.example.aichat.ui.screens
 
+import android.os.SystemClock
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -201,6 +213,16 @@ fun ChatScreen(
             .collect { appHaptics.typeTick() }
     }
 
+    // Layers for the real blur: the list is recorded once per draw, then re-drawn blurred in the edge bands.
+    val listLayer = rememberGraphicsLayer()
+    val topBlurLayer = rememberGraphicsLayer()
+    val bottomBlurLayer = rememberGraphicsLayer()
+    val chatLayer = rememberGraphicsLayer()
+    val drawerBlurLayer = rememberGraphicsLayer()
+    val topBlurThrottle = remember { BlurThrottle() }
+    val bottomBlurThrottle = remember { BlurThrottle() }
+    var chatSize by remember { mutableStateOf(IntSize.Zero) }
+
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val drawerWidth = minOf(maxWidth * 0.85f, 320.dp)
@@ -212,7 +234,7 @@ fun ChatScreen(
             )
             // The chat only shifts a light 64dp to the right (parallax), it never leaves the screen.
             val chatShift by animateDpAsState(
-                targetValue = if (drawerOpen) 64.dp else 0.dp,
+                targetValue = if (drawerOpen) 48.dp else 0.dp,
                 animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
                 label = "chatShift"
             )
@@ -220,12 +242,21 @@ fun ChatScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .offset { IntOffset(chatShift.roundToPx(), 0) }
+                    .onSizeChanged { chatSize = it }
+                    .drawWithContent {
+                        // Whole chat snapshot: the blurred backdrop of the drawer.
+                        chatLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(chatLayer)
+                    }
             ) {
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     topBar = {
+                      val headerPlate = backdropBase().copy(alpha = if (LocalGlassDark.current) 0.22f else 0.18f)
+                      Box(Modifier.background(headerPlate)) {
                         TopAppBar(
                             title = {
                                 Text(
@@ -281,6 +312,7 @@ fun ChatScreen(
                                 }
                             }
                         )
+                      }
                     }
                 ) { padding ->
                     // Height of the input panel (set by the panel Column below), so the fade sits right above it.
@@ -317,10 +349,22 @@ fun ChatScreen(
                             }
 
                             val listItems = remember(state.messages) { state.messages.asReversed() }
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clipToBounds()
+                                    .drawWithContent {
+                                        listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                        drawLayer(listLayer)
+                                    }
+                            ) {
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .offset { IntOffset(chatShift.roundToPx(), 0) }
                                     .padding(horizontal = 12.dp)
                                     .pointerInput(Unit) { detectTapGestures { openMenuId = null } },
                                 // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
@@ -341,6 +385,44 @@ fun ChatScreen(
                                     )
                                 }
                             }
+
+                            }
+
+                            // Real blur bands (RenderEffect BlurEffect 18 dp, API 31+). Below API 31 the effect is
+                            // ignored and only the tints further down remain. Re-recorded at most every 100 ms.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = topFadeAlpha }
+                                    .drawWithContent {
+                                        if (topFadeAlpha > 0f) {
+                                            topBlurLayer.renderEffect = BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX)
+                                            if (topBlurThrottle.due(SystemClock.uptimeMillis())) {
+                                                topBlurLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                                    drawLayer(listLayer)
+                                                }
+                                            }
+                                            clipRect(0f, 0f, size.width, 48.dp.toPx()) { drawLayer(topBlurLayer) }
+                                        }
+                                    }
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = bottomFadeAlpha }
+                                    .drawWithContent {
+                                        if (bottomFadeAlpha > 0f) {
+                                            bottomBlurLayer.renderEffect = BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX)
+                                            if (bottomBlurThrottle.due(SystemClock.uptimeMillis())) {
+                                                bottomBlurLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                                    drawLayer(listLayer)
+                                                }
+                                            }
+                                            val top = size.height - (panelDp + 56.dp).toPx()
+                                            clipRect(0f, top, size.width, size.height) { drawLayer(bottomBlurLayer) }
+                                        }
+                                    }
+                            )
 
                             // Top edge under the header: 48 dp, 4 eased stops, text dissolves upward.
                             // Hidden for short or empty chats (alpha follows canScrollForward).
@@ -491,6 +573,10 @@ fun ChatScreen(
                     drawerOpen = false
                     onOpenSettings()
                 },
+                backdrop = chatLayer,
+                backdropBlur = drawerBlurLayer,
+                backdropSize = chatSize,
+                dragOffset = slide - drawerWidth,
                 modifier = Modifier
                     .width(drawerWidth)
                     .fillMaxHeight()
@@ -510,29 +596,42 @@ private fun HistoryDrawer(
     onDelete: (Chat) -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
+    backdrop: GraphicsLayer,
+    backdropBlur: GraphicsLayer,
+    backdropSize: IntSize,
+    dragOffset: Dp,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalGlassContent.current
-    val base = backdropBase()
     val dark = LocalGlassDark.current
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
-    // Flush to the left screen edge: no left corners; right corners 28dp (R). Fill, border and content share this shape.
-    val drawerShape = RoundedCornerShape(28.dp)
-
-    // Floating card: 10dp from the left, top and bottom edges, clear of the system bars. It overlays the chat.
+    // Flush to the left screen edge (0 dp), full height. Only the right corners are rounded (28 dp).
+    val drawerShape = RoundedCornerShape(topStart = 0.dp, topEnd = 28.dp, bottomEnd = 28.dp, bottomStart = 0.dp)
+    val fill = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
+    val highlight = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent))
     Box(
         modifier
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
+            .clip(drawerShape)
+            .drawWithContent {
+                // Frosted backdrop: the blurred chat behind the drawer (API 31+). Skipped while fully closed.
+                val offsetPx = dragOffset.toPx()
+                if (offsetPx > -size.width + 0.5f) {
+                    backdropBlur.renderEffect = BlurEffect(radiusX = 24f, radiusY = 24f)
+                    backdropBlur.record(backdropSize) { drawLayer(backdrop) }
+                    withTransform({ translate(left = -offsetPx) }) { drawLayer(backdropBlur) }
+                }
+                drawRect(fill)
+                drawRect(highlight)
+                drawContent()
+            }
+            .border(1.dp, glassEdgeBrush(dark), drawerShape)
     ) {
     Column(
         Modifier
             .fillMaxSize()
-            .clip(drawerShape)
-            .background(base.copy(alpha = if (dark) 0.94f else 0.97f))
-            .border(1.dp, glassEdgeBrush(dark), drawerShape)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -856,3 +955,16 @@ private fun LazyItemScope.MessageRow(
         }
     }
 }
+
+private const val BLUR_PX = 18f
+
+/** Lets a blur layer be re-recorded at most once per [intervalMs]; in between the last recording is drawn. */
+private class BlurThrottle(private val intervalMs: Long = 100L) {
+    private var lastMs = 0L
+    fun due(nowMs: Long): Boolean {
+        if (lastMs != 0L && nowMs - lastMs < intervalMs) return false
+        lastMs = nowMs
+        return true
+    }
+}
+
