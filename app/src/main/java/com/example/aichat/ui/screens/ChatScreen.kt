@@ -3,6 +3,8 @@ package com.example.aichat.ui.screens
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import android.os.SystemClock
@@ -13,8 +15,6 @@ import android.view.RoundedCorner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.material.icons.filled.BugReport
-import com.example.aichat.CrashLog
 import androidx.compose.ui.draw.clipToBounds
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
@@ -113,6 +113,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -141,6 +146,7 @@ import kotlinx.coroutines.flow.sample
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -173,9 +179,6 @@ fun ChatScreen(
     val agent by viewModel.activeAgent.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // Temporary: crash log opened from the chat header (not from the drawer).
-    var showLog by remember { mutableStateOf(false) }
-    var crashReport by remember { mutableStateOf(CrashLog.read(context)) }
     val uiPrefs = remember(context) { (context.applicationContext as AiChatApplication).container.ui }
     val ui by uiPrefs.settings.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -198,20 +201,6 @@ fun ChatScreen(
 
     BackHandler(enabled = drawerOpen) { drawerOpen = false }
 
-    if (showLog) {
-        ErrorLogSheet(
-            report = crashReport,
-            onCopy = { text ->
-                context.getSystemService(android.content.ClipboardManager::class.java)
-                    ?.setPrimaryClip(android.content.ClipData.newPlainText("Лог ошибок", text))
-            },
-            onClear = {
-                CrashLog.clear(context)
-                crashReport = null
-            },
-            onDismiss = { showLog = false }
-        )
-    }
 
     LaunchedEffect(state.error) {
         state.error?.let {
@@ -252,6 +241,49 @@ fun ChatScreen(
     val headerExtendDp = HEADER_BLUR_EXTEND_DP.dp
     // Size of the message area (the whole screen minus the bottom inset): the backdrop is painted into it.
     var listAreaPx by remember { mutableStateOf(IntSize.Zero) }
+    // Input capsule blur: its own layer, its own 60 ms throttle; it copies the list (with the backdrop)
+    // only under the capsule, plus a margin, and is drawn clipped to the capsule shape, BEFORE the plate.
+    val inputBlurLayer = rememberGraphicsLayer()
+    val inputBlurThrottle = remember { BlurThrottle(60L) }
+    val inputBlurEffect = remember { BlurEffect(radiusX = INPUT_BLUR_PX, radiusY = INPUT_BLUR_PX) }
+    var capsuleOriginRoot by remember { mutableStateOf(Offset.Zero) }
+    var listOriginRoot by remember { mutableStateOf(Offset.Zero) }
+    val inputBlurModifier = Modifier
+        .onGloballyPositioned { capsuleOriginRoot = it.positionInRoot() }
+        .drawBehind {
+            if (INPUT_BLUR_ON && blurPathOn) {
+                try {
+                    if (inputBlurLayer.renderEffect !== inputBlurEffect) {
+                        inputBlurLayer.renderEffect = inputBlurEffect
+                    }
+                    val m = INPUT_BLUR_MARGIN_PX
+                    val w = size.width.roundToInt()
+                    val h = size.height.roundToInt()
+                    if (inputBlurThrottle.due(SystemClock.uptimeMillis())) {
+                        val area = listAreaPx
+                        val ox = capsuleOriginRoot.x - listOriginRoot.x - m
+                        val oy = capsuleOriginRoot.y - listOriginRoot.y - m
+                        inputBlurLayer.record(IntSize(w + 2 * m, h + 2 * m)) {
+                            withTransform({ translate(left = -ox, top = -oy) }) {
+                                drawLiquidBackdrop(Size(area.width.toFloat(), area.height.toFloat()), glassDark)
+                                drawLayer(listLayer)
+                            }
+                        }
+                    }
+                    val path = Path().apply {
+                        addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(size.height / 2f)))
+                    }
+                    clipPath(path) {
+                        withTransform({ translate(left = -m.toFloat(), top = -m.toFloat()) }) {
+                            drawLayer(inputBlurLayer)
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Fallback: the plate alone (its alpha is raised in ChatInputBar when the blur is off).
+                }
+            }
+        }
+
 
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -300,6 +332,7 @@ fun ChatScreen(
                                 Modifier
                                     .fillMaxSize()
                                     .onSizeChanged { listAreaPx = it }
+                                    .onGloballyPositioned { listOriginRoot = it.positionInRoot() }
                                     .clipToBounds()
                                     .drawWithContent {
                                         // The list is copied into its layer at most every 60 ms, and only when the header blur needs it.
@@ -423,13 +456,6 @@ fun ChatScreen(
                                 }
                             },
                             actions = {
-                                // Temporary: opens the crash log from here, not from the drawer.
-                                IconButton(onClick = {
-                                    tap()
-                                    showLog = true
-                                }) {
-                                    Icon(Icons.Filled.BugReport, contentDescription = "Лог ошибок")
-                                }
                                 Box(Modifier.padding(end = 12.dp)) {
                                     ModelChip(
                                         modelName = agent?.name ?: picker.providerName,
@@ -525,7 +551,8 @@ fun ChatScreen(
                                 onStop = {
                                     tap()
                                     viewModel.stopStreaming()
-                                }
+                                },
+                                blurModifier = inputBlurModifier
                             )
                         }
                     }
@@ -842,9 +869,11 @@ private fun ChatInputBar(
     isStreaming: Boolean,
     onTextChange: (String) -> Unit,
     onSend: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    blurModifier: Modifier = Modifier
 ) {
     val glassContent = LocalGlassContent.current
+    val blurOn = INPUT_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     // Breathing caret: alpha 1.0 <-> 0.12 over 1.3 s. Only this input bar redraws.
     val cursorAlpha by rememberInfiniteTransition(label = "caret").animateFloat(
         initialValue = 1f,
@@ -855,9 +884,11 @@ private fun ChatInputBar(
     GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .then(blurModifier),
         shape = RoundedCornerShape(50),
-        fill = denseGlassFill(LocalGlassDark.current)
+        // With the blur behind it the plate is a little more transparent; without blur it stays dense.
+        fill = denseGlassFill(LocalGlassDark.current).copy(alpha = if (blurOn) 0.75f else 0.92f)
     ) {
         Row(
             // Field is 56dp tall (Material3 min), button 44dp centred: top/bottom gap 2+6=8dp, right gap 8dp.
@@ -947,7 +978,7 @@ private const val BLUR_PX = 16f
 /** Height of the soft fade at the bottom edge of the header bar. */
 private const val HEADER_FADE_DP = 40f
 /** How much lower the blur zone reaches under the header bar (dp). The bar itself does not move. */
-private const val HEADER_BLUR_EXTEND_DP = 20f
+private const val HEADER_BLUR_EXTEND_DP = 32f
 /** Extra rows recorded under the bar so the blur has real pixels at its bottom edge. */
 private const val BLUR_EXTRA_PX = 48
 
@@ -980,4 +1011,9 @@ private fun rememberScreenCornerRadius(): Dp {
 }
 
 private const val HEADER_BLUR_ON = true
+/** Off-switch for the input capsule blur. Set false to keep only the header blur. */
+private const val INPUT_BLUR_ON = true
+private const val INPUT_BLUR_PX = 16f
+/** Extra rows around the capsule copy so the blur has real pixels at its edges. */
+private const val INPUT_BLUR_MARGIN_PX = 24
 
