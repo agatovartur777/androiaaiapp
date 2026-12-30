@@ -1,5 +1,6 @@
 package com.example.aichat.ui.screens
 
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -256,7 +257,10 @@ fun ChatScreen(
                 label = "chatShift"
             )
 
-            Box(Modifier.fillMaxSize()) {
+            // Blur of the chat behind the drawer: grows with the slide (0 dp when closed). Standard Modifier.blur
+            // (RenderEffect on API 31+; no-op below). No custom layer recording, so nothing is drawn inside the drawer.
+            val blurRadius = 16.dp * (slide / drawerWidth).coerceIn(0f, 1f)
+            Box(Modifier.fillMaxSize().then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)) {
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -571,15 +575,28 @@ private fun HistoryDrawer(
     val dark = LocalGlassDark.current
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
-    // Flush to the left screen edge (0 dp), full height. Only the right corners are rounded (28 dp).
+    // Card: all four corners follow the screen corner radius. 10 dp inset from the left edge, 8 dp from top and
+    // bottom, system bars outside the card, so the corners are never cut by the status or navigation bar.
     val corner = rememberScreenCornerRadius()
-    val drawerShape = RoundedCornerShape(topStart = 0.dp, topEnd = corner, bottomEnd = corner, bottomStart = 0.dp)
-    // Dense glass (fallback alpha, no layer blur): theme background 0.70 dark / 0.82 light, top highlight, glass rim.
+    val drawerShape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = corner, bottomStart = corner)
     val base = backdropBase()
-    val fill = base.copy(alpha = if (dark) 0.70f else 0.82f)
+    // API 31+: the chat behind is blurred, so the glass stays light. Below API 31: denser fallback fill.
+    val blurOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val fill = if (blurOn) {
+        if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
+    } else {
+        base.copy(alpha = if (dark) 0.70f else 0.82f)
+    }
     val highlight = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent))
     Box(
         modifier
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
+    ) {
+    Box(
+        Modifier
+            .fillMaxSize()
             .clip(drawerShape)
             .background(fill)
             .drawBehind { drawRect(highlight) }
@@ -588,8 +605,6 @@ private fun HistoryDrawer(
     Column(
         Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -693,6 +708,7 @@ private fun HistoryDrawer(
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             textAlign = TextAlign.Center
         )
+    }
     }
     }
 }
