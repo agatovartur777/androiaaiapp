@@ -130,6 +130,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import com.example.aichat.ui.components.AvatarCircle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -241,7 +242,7 @@ fun ChatScreen(
                     .fillMaxHeight()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
+                    .padding(top = 8.dp, bottom = 8.dp)
                     .offset { IntOffset((slide - drawerWidth).roundToPx(), 0) }
             )
 
@@ -282,6 +283,7 @@ fun ChatScreen(
                                 Box(Modifier.padding(end = 12.dp)) {
                                     ModelChip(
                                         modelName = agent?.name ?: picker.providerName,
+                                        avatarPath = if (agent == null) providers.firstOrNull { it.isActive }?.avatarPath else agent?.avatarPath,
                                         expanded = showProviders,
                                         onClick = {
                                             tap()
@@ -290,10 +292,10 @@ fun ChatScreen(
                                     )
                                     if (showProviders) ProviderPickerPopup(
                                         providers = providers.map {
-                                            PickerRow(id = it.id, label = it.name, selected = it.isActive && agent == null)
+                                            PickerRow(id = it.id, label = it.name, selected = it.isActive && agent == null, avatarPath = it.avatarPath)
                                         },
                                         agents = agentList.map {
-                                            PickerRow(id = it.id, label = it.name, selected = agent?.id == it.id)
+                                            PickerRow(id = it.id, label = it.name, selected = agent?.id == it.id, avatarPath = it.avatarPath)
                                         },
                                         onSelectProvider = { id ->
                                             viewModel.activateProvider(id)
@@ -468,12 +470,14 @@ private fun HistoryDrawer(
     val dark = LocalGlassDark.current
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
+    // Flush to the left screen edge: no left corners; right corners 24dp.
+    val drawerShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 24.dp, bottomEnd = 24.dp)
 
     Column(
         modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(drawerShape)
             .background(base.copy(alpha = if (dark) 0.94f else 0.97f))
-            .border(1.dp, glassEdgeBrush(dark), RoundedCornerShape(24.dp))
+            .border(1.dp, glassEdgeBrush(dark), drawerShape)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
