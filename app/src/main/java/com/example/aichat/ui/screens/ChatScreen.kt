@@ -626,7 +626,7 @@ private fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .size(56.dp)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF38BDF8))))
+            .background(Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB))))
             .springClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -751,7 +751,7 @@ private fun ChatInputBar(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF38BDF8))))
+                    .background(Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB))))
             ) {
                 Icon(
                     imageVector = if (isStreaming) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
