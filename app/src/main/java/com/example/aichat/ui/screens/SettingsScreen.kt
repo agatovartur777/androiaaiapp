@@ -257,7 +257,7 @@ private fun AddApiButton(onClick: () -> Unit) {
             .clip(RoundedCornerShape(20.dp))
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF06B6D4))
+                    listOf(Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF3B82F6))
                 )
             )
             .springClickable(onClick = onClick)
@@ -424,7 +424,7 @@ private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onS
         options.forEach { (key, label) ->
             val active = key == selected
             val fill: Brush = if (active) {
-                Brush.horizontalGradient(listOf(Color(0xFF8B5CF6), Color(0xFF38BDF8)))
+                Brush.horizontalGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB)))
             } else {
                 SolidColor(Color.Transparent)
             }
