@@ -42,6 +42,14 @@ import com.example.aichat.ui.theme.LocalChatTextScale
 import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
+import kotlinx.coroutines.flow.sample
 
 private val OrbPink = Color(0xFFF472B6)
 private val OrbViolet = Color(0xFF8B5CF6)
@@ -138,6 +146,7 @@ fun AiOrbLoader(modifier: Modifier = Modifier) {
 }
 
 private const val CARET_ID = "typing-caret"
+private const val STREAM_BATCH_MS = 40L
 
 /** One body style for streaming text and finished Markdown: 15sp / 22sp line height. */
 @Composable
@@ -155,7 +164,13 @@ fun chatBodyStyle(): TextStyle {
  * The text fades in once, when the first characters appear.
  */
 @Composable
-fun PlainStreamingText(displayed: String, modifier: Modifier = Modifier) {
+fun PlainStreamingText(source: State<String>?, modifier: Modifier = Modifier) {
+    // Batching: the typewriter ticks every 16 ms, the text is redrawn at most every STREAM_BATCH_MS.
+    // The last revealed value is always delivered (sample emits the latest value of each window).
+    val displayed by produceState(initialValue = source?.value.orEmpty(), key1 = source) {
+        val s = source ?: return@produceState
+        snapshotFlow { s.value }.sample(STREAM_BATCH_MS).collect { value = it }
+    }
     val typography = chatBodyStyle()
     val color = LocalContentColor.current
     val inlineContent: Map<String, InlineTextContent> = remember(typography.fontSize) {
@@ -182,10 +197,7 @@ fun PlainStreamingText(displayed: String, modifier: Modifier = Modifier) {
         label = "textFadeIn"
     )
 
-    val annotated = buildAnnotatedString {
-        append(displayed)
-        appendInlineContent(CARET_ID, "|")
-    }
+    val annotated = remember(displayed) { streamingAnnotated(displayed) }
     Text(
         text = annotated,
         modifier = modifier.graphicsLayer { alpha = fade },
@@ -193,6 +205,34 @@ fun PlainStreamingText(displayed: String, modifier: Modifier = Modifier) {
         style = typography,
         inlineContent = inlineContent
     )
+}
+
+/**
+ * Plain text of a streaming reply. An unclosed ``` fence is shown as monospace text (not parsed as a
+ * code block) until the fence is closed or the reply ends.
+ */
+private fun streamingAnnotated(text: String): AnnotatedString = buildAnnotatedString {
+    val fence = unclosedFenceStart(text)
+    if (fence < 0) {
+        append(text)
+    } else {
+        append(text.substring(0, fence))
+        withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(text.substring(fence)) }
+    }
+    appendInlineContent(CARET_ID, "|")
+}
+
+/** Index of the last ``` when the number of fences is odd (a block is still open), else -1. */
+private fun unclosedFenceStart(text: String): Int {
+    var count = 0
+    var last = -1
+    var i = text.indexOf("```")
+    while (i >= 0) {
+        count++
+        last = i
+        i = text.indexOf("```", i + 3)
+    }
+    return if (count % 2 == 1) last else -1
 }
 
 /** Soft pulsing caret with a radial glow. Shown only while the reply is streaming. */
