@@ -47,6 +47,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import com.example.aichat.ui.components.glassEdgeBrush
+import com.example.aichat.ui.components.denseGlassFill
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -364,6 +365,7 @@ fun ChatScreen(
                             ) {
                                 Box {
                                     ModelChip(
+                                        dense = true,
                                         modelName = if (agent != null) "Agent" else picker.selectedModel,
                                         expanded = showModels,
                                         onClick = {
@@ -692,7 +694,8 @@ private fun ChatInputBar(
     GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        fill = denseGlassFill(LocalGlassDark.current)
     ) {
         Row(
             modifier = Modifier.padding(8.dp),
