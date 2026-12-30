@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -247,6 +249,8 @@ fun ChatScreen(
     val headerBlurEffect = remember { BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX) }
     val blurPathOn = HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val glassDark = LocalGlassDark.current
+    val headerExtendDp = HEADER_BLUR_EXTEND_DP.dp
+    val headerExtendPx = with(LocalDensity.current) { headerExtendDp.roundToPx() }
     // Size of the message area (the whole screen minus the bottom inset): the backdrop is painted into it.
     var listAreaPx by remember { mutableStateOf(IntSize.Zero) }
 
@@ -345,7 +349,9 @@ fun ChatScreen(
                                 Modifier
                                     .align(Alignment.TopCenter)
                                     .fillMaxWidth()
-                                    .onSizeChanged { headerHeightPx = it.height }
+                                    // The blur zone reaches headerExtendDp lower; the bar content keeps its place.
+                                    .padding(bottom = headerExtendDp)
+                                    .onSizeChanged { headerHeightPx = it.height - headerExtendPx }
                                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
                                         val w = size.width.roundToInt()
@@ -594,10 +600,12 @@ private fun HistoryDrawer(
     // bottom, system bars outside the card, so the corners are never cut by the status or navigation bar.
     val corner = rememberScreenCornerRadius()
     val drawerShape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = corner, bottomStart = corner)
+    // Full height: the card starts under the status bar and ends above the navigation bar, with the same
+    // 8 dp gap at the top and at the bottom. Its content is pushed clear of the system bars.
+    val systemTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
     ) {
     // Same glass component as the settings, API and agent cards (shadow, top highlight, edge brush, radius),
@@ -610,7 +618,7 @@ private fun HistoryDrawer(
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(start = 16.dp, end = 16.dp, top = systemTop + 12.dp, bottom = systemBottom + 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -938,6 +946,8 @@ private fun LazyItemScope.MessageRow(
 private const val BLUR_PX = 16f
 /** Height of the soft fade at the bottom edge of the header bar. */
 private const val HEADER_FADE_DP = 40f
+/** How much lower the blur zone reaches under the header bar (dp). The bar itself does not move. */
+private const val HEADER_BLUR_EXTEND_DP = 12f
 /** Extra rows recorded under the bar so the blur has real pixels at its bottom edge. */
 private const val BLUR_EXTRA_PX = 48
 
