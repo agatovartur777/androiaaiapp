@@ -137,7 +137,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.onSizeChanged
 import com.example.aichat.ui.components.springClickable
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.toDp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
