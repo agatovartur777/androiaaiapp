@@ -177,7 +177,7 @@ private fun CopyPlate(text: String, onDismiss: () -> Unit) {
 
     val shape = RoundedCornerShape(50)
     val edge = if (dark) {
-        Brush.linearGradient(listOf(Color(0xFFA78BFA).copy(alpha = 0.75f), Color(0xFF38BDF8).copy(alpha = 0.6f)))
+        Brush.linearGradient(listOf(Color(0xFF5EEAD4).copy(alpha = 0.75f), Color(0xFF2563EB).copy(alpha = 0.6f)))
     } else {
         SolidColor(Color.White.copy(alpha = 0.9f))
     }
