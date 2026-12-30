@@ -112,7 +112,7 @@ fun MessageBubble(
                     shadowElevation = 4.dp,
                     modifier = Modifier
                         .widthIn(max = 320.dp)
-                        .tapToActivate(canCopy, onToggleMenu)
+                        .tapToActivate(canCopy, onToggleMenu, consume = true)
                 ) {
                     Text(
                         text = message.content,
@@ -302,8 +302,8 @@ private fun AssistantBody(
  * Read in the Initial pass and never consumed, so links and the Markdown text view keep their own
  * touches; a drag beyond touch slop cancels it. Activates on release.
  */
-internal fun Modifier.tapToActivate(enabled: Boolean, onActivate: () -> Unit): Modifier =
-    if (!enabled) this else this.pointerInput(enabled) {
+internal fun Modifier.tapToActivate(enabled: Boolean, onActivate: () -> Unit, consume: Boolean = false): Modifier =
+    if (!enabled) this else this.pointerInput(enabled, consume) {
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -318,7 +318,12 @@ internal fun Modifier.tapToActivate(enabled: Boolean, onActivate: () -> Unit): M
                 }
                 released = !change.pressed
             }
-            if (inside && released) onActivate()
+            if (inside && released) {
+                // Consuming the release stops the list's own tap handler (it closes open menus on any
+                // unconsumed tap). Only for plain-text bubbles, so the AI bubble's text view keeps its touches.
+                if (consume) currentEvent.changes.forEach { it.consume() }
+                onActivate()
+            }
         }
     }
 
