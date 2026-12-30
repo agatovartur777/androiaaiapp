@@ -136,6 +136,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.onSizeChanged
 import com.example.aichat.ui.components.springClickable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.toDp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -303,6 +305,9 @@ fun ChatScreen(
                 ) { padding ->
                     // Height of the input panel (set by the panel Column below), so the fade sits right above it.
                     var panelHeightPx by remember { mutableStateOf(0) }
+                    val panelDp = with(LocalDensity.current) { panelHeightPx.toDp() }
+                    // Rest position of the list: above the input panel and the 40 dp mask zone.
+                    val listBottomPad = if (panelHeightPx > 0) panelDp + 44.dp else 120.dp
                     // Fade is shown only while the list overflows; the panel's top uses the same alpha,
                     // so the fade joins the panel without an edge.
                     val overflowing by remember {
@@ -313,20 +318,16 @@ fun ChatScreen(
                         animationSpec = tween(200),
                         label = "scrimFade"
                     )
-                    // Layout: message list on top (weight), input panel at the bottom. They never overlap:
-                    // the list ends where the panel starts, and the panel rises above the keyboard.
-                    Column(
+                    // Layout: the message list fills the area; the input panel overlays its bottom edge.
+                    // Messages scroll under the panel and dissolve into the mask above it.
+                    Box(
                         Modifier
                             .padding(padding)
                             .fillMaxSize()
                     ) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        ) {
+                        Box(Modifier.fillMaxSize()) {
                             if (state.messages.isEmpty()) {
-                                EmptyState(Modifier.align(Alignment.Center))
+                                EmptyState(Modifier.align(Alignment.Center).padding(bottom = panelDp))
                             }
 
                             val listItems = remember(state.messages) { state.messages.asReversed() }
@@ -338,7 +339,7 @@ fun ChatScreen(
                                     .pointerInput(Unit) { detectTapGestures { openMenuId = null } },
                                 // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
                                 reverseLayout = true,
-                                contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)
+                                contentPadding = PaddingValues(top = 12.dp, bottom = listBottomPad)
                             ) {
                                 items(listItems, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
                                     MessageRow(
@@ -353,20 +354,21 @@ fun ChatScreen(
                                 }
                             }
 
-                            // Soft fade right above the input panel. Shown only when the list overflows
-                            // (something can scroll); animated in/out. Stops: 0 -> 0, 0.5 -> 0.25, 1 -> 0.6.
+                            // Mask at the bottom edge of the message area, right above the input panel.
+                            // Messages scrolled under the panel dissolve into it. Shown only while the list
+                            // overflows (animated); with a short list there is nothing under it and no edge.
                             Box(
                                 Modifier
                                     .align(Alignment.BottomCenter)
                                     .offset { IntOffset(0, -panelHeightPx) }
                                     .fillMaxWidth()
-                                    .height(44.dp)
+                                    .height(40.dp)
                                     .graphicsLayer { alpha = scrimAlpha }
                                     .background(
                                         Brush.verticalGradient(
                                             0f to scrimBase.copy(alpha = 0f),
-                                            0.5f to scrimBase.copy(alpha = 0.25f),
-                                            1f to scrimBase.copy(alpha = 0.6f)
+                                            0.6f to scrimBase.copy(alpha = 0.18f),
+                                            1f to scrimBase.copy(alpha = 0.42f)
                                         )
                                     )
                             )
@@ -375,20 +377,15 @@ fun ChatScreen(
                                 hostState = snackbarHostState,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = 8.dp)
+                                    .padding(bottom = panelDp + 8.dp)
                             )
                         }
 
                         Column(
                             Modifier
+                                .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .onSizeChanged { panelHeightPx = it.height }
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to scrimBase.copy(alpha = 0.6f * scrimAlpha),
-                                        1f to scrimBase.copy(alpha = 0.92f)
-                                    )
-                                )
                                 .navigationBarsPadding()
                                 .imePadding()
                                 .padding(bottom = 8.dp)
