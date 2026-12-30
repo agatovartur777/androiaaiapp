@@ -86,6 +86,7 @@ fun ProviderCard(
             .border(1.5.dp, edge, shape),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        AvatarCircle(path = provider.avatarPath, size = 40.dp, modifier = Modifier.padding(start = 14.dp))
         Column(
             modifier = Modifier
                 .weight(1f)
