@@ -240,12 +240,17 @@ private fun AssistantBody(
     onRetry: () -> Unit
 ) {
     Column(Modifier.padding(12.dp)) {
-        if (message.isStreaming) {
-            // While streaming: plain Text only, never Markdown.
-            PlainStreamingText(displayed?.value.orEmpty())
-        } else if (message.content.isNotEmpty()) {
-            // Finished (typing done, saved to Room): Markdown, once.
-            MarkdownText(message.content)
+        // Streaming: plain Text, never Markdown. Finished: Markdown, once. Switched with a crossfade.
+        Crossfade(
+            targetState = message.isStreaming,
+            animationSpec = tween(250),
+            label = "streamToMarkdown"
+        ) { streaming ->
+            if (streaming) {
+                PlainStreamingText(displayed)
+            } else if (message.content.isNotEmpty()) {
+                MarkdownText(message.content)
+            }
         }
 
         message.error?.let { error ->
