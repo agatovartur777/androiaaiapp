@@ -19,7 +19,9 @@ data class ApiProvider(
     val baseUrl: String,
     val apiKey: String = "",
     val selectedModel: String = "",
-    val isActive: Boolean = false
+    val isActive: Boolean = false,
+    /** Absolute path of the 256x256 avatar in filesDir/avatars, or null (old records). */
+    val avatarPath: String? = null
 )
 
 fun defaultArenaProvider() = ApiProvider(
