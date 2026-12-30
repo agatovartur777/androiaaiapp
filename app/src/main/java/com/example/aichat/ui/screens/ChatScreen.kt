@@ -62,7 +62,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import com.example.aichat.ui.components.glassEdgeBrush
 import com.example.aichat.ui.components.denseGlassFill
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -241,7 +240,10 @@ fun ChatScreen(
     // under the drawer panel (API 31+). Nothing else is blurred.
     val listLayer = rememberGraphicsLayer()
     val headerBlurLayer = rememberGraphicsLayer()
-    val headerBlurThrottle = remember { BlurThrottle() }
+    val headerBlurThrottle = remember { BlurThrottle(60L) }
+    val listBlurThrottle = remember { BlurThrottle(60L) }
+    val headerBlurEffect = remember { BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX) }
+    val blurPathOn = HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -291,10 +293,15 @@ fun ChatScreen(
                                     .fillMaxSize()
                                     .clipToBounds()
                                     .drawWithContent {
-                                        listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
-                                            this@drawWithContent.drawContent()
+                                        // The list is copied into its layer at most every 60 ms, and only when the header blur needs it.
+                                        if (blurPathOn && listBlurThrottle.due(SystemClock.uptimeMillis())) {
+                                            listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                                this@drawWithContent.drawContent()
+                                            }
+                                            drawLayer(listLayer)
+                                        } else {
+                                            drawContent()
                                         }
-                                        drawLayer(listLayer)
                                     }
                             ) {
                             LazyColumn(
@@ -338,9 +345,11 @@ fun ChatScreen(
                                         val w = size.width.roundToInt()
                                         val h = size.height.roundToInt()
                                         val fadePx = minOf(HEADER_FADE_DP.dp.toPx(), size.height * 0.6f)
-                                        if (HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        if (blurPathOn) {
                                             try {
-                                                headerBlurLayer.renderEffect = BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX)
+                                                if (headerBlurLayer.renderEffect !== headerBlurEffect) {
+                                                    headerBlurLayer.renderEffect = headerBlurEffect
+                                                }
                                                 if (headerBlurThrottle.due(SystemClock.uptimeMillis())) {
                                                     // Recorded taller than the bar: the blur gets real pixels at the bottom edge, so it is not weaker there.
                                                     headerBlurLayer.record(IntSize(w, h + BLUR_EXTRA_PX)) { drawLayer(listLayer) }
@@ -503,9 +512,9 @@ fun ChatScreen(
                 }
 
                 // Dim layer over the chat: neutral theme scrim (no accent), alpha follows the slide.
-                // Dark 0.40, light 0.20. Taps/drags are handled only while the drawer is open.
+                // Dark 0.55, light 0.35. Taps/drags are handled only while the drawer is open.
                 val openFraction = (slide / drawerWidth).coerceIn(0f, 1f)
-                val dimAlpha = if (LocalGlassDark.current) 0.40f else 0.20f
+                val dimAlpha = if (LocalGlassDark.current) 0.55f else 0.35f
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -571,35 +580,18 @@ private fun HistoryDrawer(
     // bottom, system bars outside the card, so the corners are never cut by the status or navigation bar.
     val corner = rememberScreenCornerRadius()
     val drawerShape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = corner, bottomStart = corner)
-    val base = backdropBase()
-    // Frosted panel WITHOUT RenderEffect/GraphicsLayer: a dense translucent theme fill, a soft top highlight and a
-    // light sheen on the right edge. Nothing is blurred under the drawer; its content is sharp.
-    val fill = base.copy(alpha = if (dark) 0.90f else 0.88f)
-    val highlight = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent))
-    val sheen = if (dark) 0.10f else 0.25f
     Box(
         modifier
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
     ) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .clip(drawerShape)
-            .drawWithContent {
-                drawRect(fill)
-                drawRect(highlight)
-                drawRect(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = sheen)),
-                        startX = size.width - 24.dp.toPx(),
-                        endX = size.width
-                    )
-                )
-                drawContent()
-            }
-            .border(1.dp, glassEdgeBrush(dark), drawerShape)
+    // Same glass component as the settings, API and agent cards (shadow, top highlight, edge brush, radius),
+    // with a dense fill so the text under the panel does not show through.
+    GlassSurface(
+        modifier = Modifier.fillMaxSize(),
+        shape = drawerShape,
+        fill = denseGlassFill(dark)
     ) {
     Column(
         Modifier
