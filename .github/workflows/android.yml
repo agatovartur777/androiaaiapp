@@ -1,0 +1,47 @@
+name: Android debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip source
+        run: |
+          echo "=== Files before unzip ==="
+          ls -la
+          echo ""
+          echo "Unzipping android-ai-chat-source.zip..."
+          unzip -o android-ai-chat-source.zip -d .
+          echo ""
+          echo "=== Files after unzip ==="
+          ls -la
+          echo ""
+          echo "=== VERSION ==="
+          grep -E "versionCode|versionName" app/build.gradle.kts || echo "version not found"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Build debug APK
+        run: ./gradlew clean assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ai-chat-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
