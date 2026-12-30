@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.noties.markwon.Markwon
+import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.linkify.LinkifyPlugin
 
 /**
@@ -31,6 +32,8 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
         runCatching {
             Markwon.builder(context)
                 .usePlugin(LinkifyPlugin.create())
+                // GFM tables: header row, separator hidden, equal-width columns that wrap inside the text.
+                .usePlugin(TablePlugin.create(context))
                 .build()
         }.getOrNull()
     }
