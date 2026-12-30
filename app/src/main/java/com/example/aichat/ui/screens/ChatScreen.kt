@@ -668,10 +668,12 @@ private fun HistoryDrawer(
     val dark = LocalGlassDark.current
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
-    // The card is on the screen's LEFT: its corners are concentric with the screen's left corners, i.e. the screen
-    // radius minus the 4 dp inset. One radius for all four corners; 4 dp from the left, top and bottom edges.
+    // The card is on the screen's LEFT. All four corners get the SAME radius (symmetric): the screen's own corner
+    // radius, the larger of its top-left and bottom-left values (clamped to 20–32 dp by the helper). The inset stays 4 dp.
     val inset = 4.dp
-    val corner = (rememberScreenCornerRadius(RoundedCorner.POSITION_TOP_LEFT) - inset).coerceIn(12.dp, 32.dp)
+    val topLeftR = rememberScreenCornerRadius(RoundedCorner.POSITION_TOP_LEFT)
+    val bottomLeftR = rememberScreenCornerRadius(RoundedCorner.POSITION_BOTTOM_LEFT)
+    val corner = maxOf(topLeftR, bottomLeftR)
     val drawerShape = RoundedCornerShape(corner)
     // Full height: the card starts under the status bar and ends above the navigation bar, with the same
     // 8 dp gap at the top and at the bottom. Its content is pushed clear of the system bars.
