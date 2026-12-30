@@ -293,6 +293,14 @@ fun ChatScreen(
                         label = "topFade"
                     )
                     val maskBase = backdropBase()
+                    // Bottom edge: shown only while older content can slide under the input plate.
+                    // With reverseLayout, "scrolled up" means canScrollBackward (newer content is below).
+                    val canScrollDown by remember { derivedStateOf { listState.canScrollBackward } }
+                    val bottomFadeAlpha by animateFloatAsState(
+                        targetValue = if (canScrollDown) 1f else 0f,
+                        animationSpec = tween(250),
+                        label = "bottomFade"
+                    )
                     val panelDp = with(LocalDensity.current) { panelHeightPx.toDp() }
                     // Rest position of the list: above the input panel and the 40 dp mask zone.
                     val listBottomPad = if (panelHeightPx > 0) panelDp + 16.dp else 120.dp
@@ -334,16 +342,42 @@ fun ChatScreen(
                                 }
                             }
 
-                            // Top fade under the header: text dissolves upward; hidden for short or empty chats.
+                            // Top edge under the header: 48 dp, 4 eased stops, text dissolves upward.
+                            // Hidden for short or empty chats (alpha follows canScrollForward).
                             Box(
                                 Modifier
                                     .align(Alignment.TopCenter)
                                     .fillMaxWidth()
-                                    .height(40.dp)
+                                    .height(48.dp)
                                     .graphicsLayer { alpha = topFadeAlpha }
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(maskBase.copy(alpha = 0.8f), maskBase.copy(alpha = 0f))
+                                            colorStops = arrayOf(
+                                                0f to maskBase.copy(alpha = 0.85f),
+                                                0.35f to maskBase.copy(alpha = 0.5f),
+                                                0.7f to maskBase.copy(alpha = 0.18f),
+                                                1f to maskBase.copy(alpha = 0f)
+                                            )
+                                        )
+                                    )
+                            )
+
+                            // Bottom edge: dissolves the text that runs under the input plate.
+                            // Drawn BEFORE the input panel, so the plate itself (density, shape, dim) is untouched.
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(panelDp + 56.dp)
+                                    .graphicsLayer { alpha = bottomFadeAlpha }
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0f to maskBase.copy(alpha = 0f),
+                                                0.4f to maskBase.copy(alpha = 0.35f),
+                                                0.72f to maskBase.copy(alpha = 0.7f),
+                                                1f to maskBase.copy(alpha = 0.9f)
+                                            )
                                         )
                                     )
                             )
