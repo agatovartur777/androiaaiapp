@@ -1,6 +1,7 @@
 package com.example.aichat.ui.screens
 
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -236,10 +237,14 @@ fun ChatScreen(
             .collect { appHaptics.typeTick() }
     }
 
-    // Header blur: the list is recorded into a layer, a blurred copy is drawn only in the band under the header.
+    // Layers: the list and the whole chat are recorded; blurred copies are drawn ONLY under the header bar and
+    // under the drawer panel (API 31+). Nothing else is blurred.
     val listLayer = rememberGraphicsLayer()
-    val topBlurLayer = rememberGraphicsLayer()
-    val topBlurThrottle = remember { BlurThrottle() }
+    val headerBlurLayer = rememberGraphicsLayer()
+    val headerBlurThrottle = remember { BlurThrottle() }
+    val chatLayer = rememberGraphicsLayer()
+    val drawerBlurLayer = rememberGraphicsLayer()
+    var chatSize by remember { mutableStateOf(IntSize.Zero) }
 
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -257,16 +262,109 @@ fun ChatScreen(
                 label = "chatShift"
             )
 
-            // Blur of the chat behind the drawer: grows with the slide (0 dp when closed). Standard Modifier.blur
-            // (RenderEffect on API 31+; no-op below). No custom layer recording, so nothing is drawn inside the drawer.
-            val blurRadius = 16.dp * (slide / drawerWidth).coerceIn(0f, 1f)
-            Box(Modifier.fillMaxSize().then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier)) {
+            // The chat is recorded into a layer (source of the drawer backdrop). Drawn sharp; no blur here.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { chatSize = it }
+                    .drawWithContent {
+                        chatLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                            this@drawWithContent.drawContent()
+                        }
+                        drawLayer(chatLayer)
+                    }
+            ) {
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    topBar = {
-                      val headerPlate = backdropBase().copy(alpha = if (LocalGlassDark.current) 0.22f else 0.18f)
-                      Box(Modifier.background(headerPlate)) {
+                ) { padding ->
+                    // Height of the input panel (set by the panel Column below), so the fade sits right above it.
+                    var panelHeightPx by remember { mutableStateOf(0) }
+                    val maskBase = backdropBase()
+                    val panelDp = with(LocalDensity.current) { panelHeightPx.toDp() }
+                    // Height of the header bar (measured), so the list starts under it at rest.
+                    var headerHeightPx by remember { mutableStateOf(0) }
+                    val headerDp = with(LocalDensity.current) { headerHeightPx.toDp() }
+                    // Rest position of the list: above the input panel and the 40 dp mask zone.
+                    val listBottomPad = if (panelHeightPx > 0) panelDp + 16.dp else 120.dp
+                    // Layout: the message list fills the area; the input panel overlays its bottom edge.
+                    // The panel is transparent: only the chip and the input plate draw (with shadows).
+                    Box(
+                        Modifier
+                            .padding(bottom = padding.calculateBottomPadding())
+                            .fillMaxSize()
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            if (state.messages.isEmpty()) {
+                                EmptyState(Modifier.align(Alignment.Center).padding(bottom = panelDp))
+                            }
+
+                            val listItems = remember(state.messages) { state.messages.asReversed() }
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clipToBounds()
+                                    .drawWithContent {
+                                        listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                        drawLayer(listLayer)
+                                    }
+                            ) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .offset { IntOffset(chatShift.roundToPx(), 0) }
+                                    .padding(horizontal = 12.dp)
+                                    .pointerInput(Unit) { detectTapGestures { openMenuId = null } },
+                                // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
+                                reverseLayout = true,
+                                contentPadding = PaddingValues(top = headerDp + 12.dp, bottom = listBottomPad)
+                            ) {
+                                items(listItems, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
+                                    MessageRow(
+                                        message = message,
+                                        displayed = if (message.isStreaming) viewModel.displayedText else null,
+                                        showRetry = !state.isStreaming && message.id == state.messages.lastOrNull()?.id,
+                                        onRetry = viewModel::retry,
+                                        showContinue = !state.isStreaming && message.stopped && message.id == state.messages.lastOrNull()?.id,
+                                        onContinue = viewModel::continueReply,
+                                        menuOpen = openMenuId == message.id,
+                                        onToggleMenu = { openMenuId = if (openMenuId == message.id) null else message.id },
+                                        onCloseMenu = { if (openMenuId == message.id) openMenuId = null }
+                                    )
+                                }
+                            }
+
+                            }
+
+                            // Header: the list runs under this translucent bar. Blur (API 31+) is a copy of the
+                            // list clipped to the header's own area and drawn UNDER the bar; the bar content is drawn last, sharp.
+                            val headerPlate = backdropBase().copy(alpha = if (LocalGlassDark.current) 0.22f else 0.18f)
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .onSizeChanged { headerHeightPx = it.height }
+                                    .drawWithContent {
+                                        if (HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            try {
+                                                headerBlurLayer.renderEffect = BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX)
+                                                if (headerBlurThrottle.due(SystemClock.uptimeMillis())) {
+                                                    headerBlurLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                                        drawLayer(listLayer)
+                                                    }
+                                                }
+                                                drawLayer(headerBlurLayer)
+                                            } catch (e: Exception) {
+                                                // Fallback: the translucent plate only.
+                                            }
+                                        }
+                                        drawRect(headerPlate)
+                                        drawContent()
+                                    }
+                            ) {
                         TopAppBar(
                             title = {
                                 Text(
@@ -329,117 +427,7 @@ fun ChatScreen(
                                 }
                             }
                         )
-                      }
-                    }
-                ) { padding ->
-                    // Height of the input panel (set by the panel Column below), so the fade sits right above it.
-                    var panelHeightPx by remember { mutableStateOf(0) }
-                    // Top fade: shown only when older messages can still scroll up (reverseLayout: "up" = forward).
-                    val canScrollUp by remember { derivedStateOf { listState.canScrollForward } }
-                    val topFadeAlpha by animateFloatAsState(
-                        targetValue = if (canScrollUp) 1f else 0f,
-                        animationSpec = tween(250),
-                        label = "topFade"
-                    )
-                    val maskBase = backdropBase()
-                    val panelDp = with(LocalDensity.current) { panelHeightPx.toDp() }
-                    // Rest position of the list: above the input panel and the 40 dp mask zone.
-                    val listBottomPad = if (panelHeightPx > 0) panelDp + 16.dp else 120.dp
-                    // Layout: the message list fills the area; the input panel overlays its bottom edge.
-                    // The panel is transparent: only the chip and the input plate draw (with shadows).
-                    Box(
-                        Modifier
-                            .padding(padding)
-                            .fillMaxSize()
-                    ) {
-                        Box(Modifier.fillMaxSize()) {
-                            if (state.messages.isEmpty()) {
-                                EmptyState(Modifier.align(Alignment.Center).padding(bottom = panelDp))
                             }
-
-                            val listItems = remember(state.messages) { state.messages.asReversed() }
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .clipToBounds()
-                                    .drawWithContent {
-                                        listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
-                                            this@drawWithContent.drawContent()
-                                        }
-                                        drawLayer(listLayer)
-                                    }
-                            ) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .offset { IntOffset(chatShift.roundToPx(), 0) }
-                                    .padding(horizontal = 12.dp)
-                                    .pointerInput(Unit) { detectTapGestures { openMenuId = null } },
-                                // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
-                                reverseLayout = true,
-                                contentPadding = PaddingValues(top = 12.dp, bottom = listBottomPad)
-                            ) {
-                                items(listItems, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
-                                    MessageRow(
-                                        message = message,
-                                        displayed = if (message.isStreaming) viewModel.displayedText else null,
-                                        showRetry = !state.isStreaming && message.id == state.messages.lastOrNull()?.id,
-                                        onRetry = viewModel::retry,
-                                        showContinue = !state.isStreaming && message.stopped && message.id == state.messages.lastOrNull()?.id,
-                                        onContinue = viewModel::continueReply,
-                                        menuOpen = openMenuId == message.id,
-                                        onToggleMenu = { openMenuId = if (openMenuId == message.id) null else message.id },
-                                        onCloseMenu = { if (openMenuId == message.id) openMenuId = null }
-                                    )
-                                }
-                            }
-
-                            }
-
-                            // Header blur band: blurred copy of the list, only the top 40 dp, under the header.
-                            // BlurEffect works on API 31+; older APIs ignore it and keep the tint below.
-                            // Re-recorded at most every 100 ms. Any failure falls back to the tint only.
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { alpha = topFadeAlpha }
-                                    .drawWithContent {
-                                        if (topFadeAlpha > 0f) {
-                                            try {
-                                                topBlurLayer.renderEffect = BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX)
-                                                if (topBlurThrottle.due(SystemClock.uptimeMillis())) {
-                                                    topBlurLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
-                                                        drawLayer(listLayer)
-                                                    }
-                                                }
-                                                clipRect(0f, 0f, size.width, 40.dp.toPx()) { drawLayer(topBlurLayer) }
-                                            } catch (e: Exception) {
-                                                // Fallback: the gradient tint below is drawn anyway.
-                                            }
-                                        }
-                                    }
-                            )
-
-                            // Top edge under the header: 48 dp, 4 eased stops, text dissolves upward.
-                            // Hidden for short or empty chats (alpha follows canScrollForward).
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopCenter)
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .graphicsLayer { alpha = topFadeAlpha }
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colorStops = arrayOf(
-                                                0f to maskBase.copy(alpha = 0.8f),
-                                                0.35f to maskBase.copy(alpha = 0.45f),
-                                                0.7f to maskBase.copy(alpha = 0.18f),
-                                                1f to maskBase.copy(alpha = 0f)
-                                            )
-                                        )
-                                    )
-                            )
 
                             SnackbarHost(
                                 hostState = snackbarHostState,
@@ -550,6 +538,10 @@ fun ChatScreen(
                     drawerOpen = false
                     onOpenSettings()
                 },
+                backdrop = chatLayer,
+                backdropBlur = drawerBlurLayer,
+                backdropSize = chatSize,
+                dragOffset = slide - drawerWidth,
                 modifier = Modifier
                     .width(drawerWidth)
                     .fillMaxHeight()
@@ -569,6 +561,10 @@ private fun HistoryDrawer(
     onDelete: (Chat) -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
+    backdrop: GraphicsLayer,
+    backdropBlur: GraphicsLayer,
+    backdropSize: IntSize,
+    dragOffset: Dp,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalGlassContent.current
@@ -588,6 +584,9 @@ private fun HistoryDrawer(
         base.copy(alpha = if (dark) 0.70f else 0.82f)
     }
     val highlight = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent))
+    val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val fillGlass = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
+    val fillDense = base.copy(alpha = if (dark) 0.70f else 0.82f)
     Box(
         modifier
             .statusBarsPadding()
@@ -598,8 +597,27 @@ private fun HistoryDrawer(
         Modifier
             .fillMaxSize()
             .clip(drawerShape)
-            .background(fill)
-            .drawBehind { drawRect(highlight) }
+            .drawWithContent {
+                // Blur of what is UNDER the panel only: a blurred chat snapshot, clipped to this card's shape.
+                // It is drawn before the glass fill, so the panel and everything in it stay sharp.
+                // Card origin on screen: x = slide offset + 10 dp, y = status bar + 8 dp.
+                var drawn = false
+                val left = dragOffset.toPx() + 10.dp.toPx()
+                val top = statusTop + 8.dp.toPx()
+                if (blurOn && DRAWER_BLUR_ON && backdropSize.width > 0 && dragOffset.toPx() > -(size.width + 10.dp.toPx())) {
+                    try {
+                        backdropBlur.renderEffect = BlurEffect(radiusX = DRAWER_BLUR_PX, radiusY = DRAWER_BLUR_PX)
+                        backdropBlur.record(backdropSize) { drawLayer(backdrop) }
+                        withTransform({ translate(left = -left, top = -top) }) { drawLayer(backdropBlur) }
+                        drawn = true
+                    } catch (e: Exception) {
+                        // Fallback: the dense fill below.
+                    }
+                }
+                drawRect(if (drawn) fillGlass else fillDense)
+                drawRect(highlight)
+                drawContent()
+            }
             .border(1.dp, glassEdgeBrush(dark), drawerShape)
     ) {
     Column(
@@ -959,4 +977,9 @@ private fun rememberScreenCornerRadius(): Dp {
         dp.coerceIn(20f, 32f).dp
     }
 }
+
+private const val DRAWER_BLUR_PX = 20f
+/** Off-switch for the drawer backdrop blur (the same mechanism crashed in an earlier build). */
+private const val DRAWER_BLUR_ON = true
+private const val HEADER_BLUR_ON = true
 
