@@ -248,7 +248,7 @@ private fun AssistantBody(
     onContinue: () -> Unit = {}
 ) {
     Column(Modifier.padding(12.dp)) {
-        // Streaming: plain Text, never Markdown. Finished: Markdown, once. Switched with a crossfade.
+        // Streaming: plain Text, never Markdown. Finished: Compose Markdown, once. Switched with a crossfade.
         Crossfade(
             targetState = message.isStreaming,
             animationSpec = tween(250),
@@ -257,7 +257,7 @@ private fun AssistantBody(
             if (streaming) {
                 PlainStreamingText(displayed)
             } else if (message.content.isNotEmpty()) {
-                MarkdownText(message.content)
+                ComposeMarkdownText(message.content)
             }
         }
 
