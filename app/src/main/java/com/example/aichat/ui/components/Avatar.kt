@@ -183,7 +183,7 @@ fun AvatarSheet(
     val dark = LocalGlassDark.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = if (dark) Color(0xFF1E1B3A) else Color(0xFFFAF9FF)
+        containerColor = if (dark) Color(0xFF0C1B2E) else Color(0xFFF2F8FA)
     ) {
         Column(
             Modifier
