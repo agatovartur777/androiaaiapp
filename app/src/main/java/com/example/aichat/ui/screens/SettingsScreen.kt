@@ -135,50 +135,47 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item(key = "header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "API-ПРОВАЙДЕРЫ",
-                            fontFamily = HackedFontFamily,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = glassContent
-                        )
-                        Text(
-                            "тапни по карточке чтобы выбрать сервис ИИ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = glassContent.copy(alpha = 0.7f)
-                        )
-                        Text(
-                            "модель сервиса выбирается в чате над полем ввода ^~^",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = glassContent.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-
-                item(key = "add") {
-                    AddApiButton(
-                        onClick = {
-                            editor = EditorRequest(
-                                provider = ApiProvider(name = "Новый API", baseUrl = "https://"),
-                                isNew = true
+                item(key = "apiSection") {
+                    SectionCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "API-ПРОВАЙДЕРЫ",
+                                    fontFamily = HackedFontFamily,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = glassContent
+                                )
+                                Text(
+                                    "тапни по карточке чтобы выбрать сервис ИИ",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = glassContent.copy(alpha = 0.7f)
+                                )
+                                Text(
+                                    "модель сервиса выбирается в чате над полем ввода ^~^",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = glassContent.copy(alpha = 0.7f)
+                                )
+                            }
+                            AddApiButton(
+                                onClick = {
+                                    editor = EditorRequest(
+                                        provider = ApiProvider(name = "Новый API", baseUrl = "https://"),
+                                        isNew = true
+                                    )
+                                }
                             )
+                            AgentsEntryButton(onClick = onOpenAgents)
+                            providers.forEach { provider ->
+                                ProviderCard(
+                                    provider = provider,
+                                    onActivate = { viewModel.setActive(provider.id) },
+                                    onEdit = { editor = EditorRequest(provider = provider, isNew = false) },
+                                    onDelete = { viewModel.delete(provider.id) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
-                    )
-                }
-
-                item(key = "agents") {
-                    AgentsEntryButton(onClick = onOpenAgents)
-                }
-
-                items(providers, key = { it.id }) { provider ->
-                    ProviderCard(
-                        provider = provider,
-                        onActivate = { viewModel.setActive(provider.id) },
-                        onEdit = { editor = EditorRequest(provider = provider, isNew = false) },
-                        onDelete = { viewModel.delete(provider.id) },
-                        modifier = Modifier.animateItem()
-                    )
+                    }
                 }
 
                 item(key = "prefs") {
@@ -195,13 +192,6 @@ fun SettingsScreen(
 
                 item(key = "version") {
                     Spacer(Modifier.padding(4.dp))
-                    Text(
-                        text = "TEST BUILD 18",
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                        color = glassContent,
-                        style = MaterialTheme.typography.bodySmall
-                    )
                     Text(
                         text = "Версия ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
                         modifier = Modifier.fillMaxWidth(),
@@ -499,5 +489,22 @@ private fun AgentsEntryButton(onClick: () -> Unit) {
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleMedium
         )
+    }
+}
+
+/** Same glass plate as [PreferencesCard]: groups the whole API-provider block into one card. */
+@Composable
+private fun SectionCard(content: @Composable () -> Unit) {
+    val glass = LocalGlassContent.current
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glass.copy(alpha = 0.08f))
+            .border(1.dp, glass.copy(alpha = 0.14f), shape)
+            .padding(16.dp)
+    ) {
+        content()
     }
 }
