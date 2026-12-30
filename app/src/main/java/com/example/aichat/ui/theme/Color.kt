@@ -2,16 +2,16 @@ package com.example.aichat.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// AI Room palette "teal + navy": deep navy backgrounds, teal -> blue accents.
-// Accent values are slightly deeper than the mint tones so white text on buttons stays readable.
-val NeonViolet = Color(0xFF0D9488)   // accent start (name kept for references)
-val NeonMagenta = Color(0xFF2DD4BF)  // tertiary
+// AI Room palette "dark navy + mint": accent #14B8A6 -> #3B82F6, dark backdrop #07111F, light #F2F8FA.
+val NeonViolet = Color(0xFF14B8A6)   // accent start (name kept for references)
+val NeonMagenta = Color(0xFF5EEAD4)  // tertiary: light mint
 val NeonCyan = Color(0xFF3B82F6)     // accent end / secondary
 val NightBase = Color(0xFF050A14)
 val NightMid = Color(0xFF07111F)
 val NightTop = Color(0xFF0C1B2E)
 
-val LavenderIndigo = Color(0xFF0F766E)  // light primary (deep teal, contrast on white)
+// Light primary is a deeper teal: white text on it stays readable (#14B8A6 is too light for text).
+val LavenderIndigo = Color(0xFF0F766E)
 val LightBase = Color(0xFFF2F8FA)
 val LightMid = Color(0xFFE1EEF5)
 val InkIndigo = Color(0xFF102A3C)
