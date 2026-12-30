@@ -322,7 +322,7 @@ private fun ErrorLogButton(hasError: Boolean, onClick: () -> Unit) {
 /** Bottom sheet with the last error/crash log: copy and clear. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ErrorLogSheet(
+internal fun ErrorLogSheet(
     report: String?,
     onCopy: (String) -> Unit,
     onClear: () -> Unit,
