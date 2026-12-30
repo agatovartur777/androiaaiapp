@@ -60,6 +60,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -141,6 +142,7 @@ import androidx.compose.runtime.State
 import com.example.aichat.ui.model.UiMessage
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.sample
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -237,6 +239,9 @@ fun ChatScreen(
     val blurLayer = rememberGraphicsLayer()
     val blurEffect = remember { BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX) }
     val blurGate = remember { BlurGate() }
+    // 0 = no blur drawn, 1 = full blur. Animated (fade out during the drawer / shift animation, fade in after it
+    // and at start once the layer exists): the blur never switches on or off in one frame.
+    val blurFade = remember { Animatable(0f) }
     // Revision of the blur: bumped by the event flow below (scroll / stream / content change, at most every 90 ms,
     // never while a drawer or chat-shift animation runs). Header, capsule and list redraw when it changes.
     var blurTick by remember { mutableStateOf(0) }
@@ -251,7 +256,7 @@ fun ChatScreen(
         .onGloballyPositioned { capsuleOriginRoot = it.positionInRoot() }
         .drawBehind {
             @Suppress("UNUSED_VARIABLE") val tick = blurTick
-            if (INPUT_BLUR_ON && blurPathOn && !blurGate.moving()) {
+            if (INPUT_BLUR_ON && blurPathOn && blurFade.value > 0f) {
                 try {
                     // Same layer as the header: the capsule shows the blurred list at its own place, clipped to its shape.
                     val path = Path().apply {
@@ -261,6 +266,7 @@ fun ChatScreen(
                     val oy = capsuleOriginRoot.y - listOriginRoot.y
                     clipPath(path) {
                         withTransform({ translate(left = -ox, top = -oy) }) {
+                            blurLayer.alpha = blurFade.value
                             drawLayer(blurLayer)
                         }
                     }
@@ -290,6 +296,23 @@ fun ChatScreen(
             // Read in the draw phase by the blur draws only (header, capsule), never in composition.
             blurGate.moving = {
                 slide != (if (drawerOpen) drawerWidth else 0.dp) || chatShift != (if (drawerOpen) 48.dp else 0.dp)
+            }
+
+            // Blur fade: on = a layer exists (first revision) and no drawer / shift animation runs.
+            // collectLatest restarts the fade if the state flips mid-way, so there is no hard switch.
+            LaunchedEffect(blurPathOn) {
+                if (!blurPathOn) return@LaunchedEffect
+                snapshotFlow { blurTick > 0 && !blurGate.moving() }
+                    .distinctUntilChanged()
+                    .collectLatest { on ->
+                        blurFade.animateTo(
+                            targetValue = if (on) 1f else 0f,
+                            animationSpec = tween(
+                                durationMillis = if (on) 240 else 120,
+                                easing = FastOutSlowInEasing
+                            )
+                        )
+                    }
             }
 
             // Blur update trigger. Only events feed it: scroll position, message count, streamed text length.
@@ -417,10 +440,13 @@ fun ChatScreen(
                                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
                                         val fadePx = minOf(HEADER_FADE_DP.dp.toPx(), size.height * 0.6f)
-                                        if (blurPathOn && !blurGate.moving()) {
+                                        if (blurPathOn && blurFade.value > 0f) {
                                             try {
                                                 @Suppress("UNUSED_VARIABLE") val tick = blurTick
-                                                clipRect(0f, 0f, size.width, size.height) { drawLayer(blurLayer) }
+                                                clipRect(0f, 0f, size.width, size.height) {
+                                                    blurLayer.alpha = blurFade.value
+                                                    drawLayer(blurLayer)
+                                                }
                                             } catch (e: Exception) {
                                                 // Fallback: the translucent plate only.
                                             }
@@ -643,9 +669,9 @@ private fun HistoryDrawer(
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
     // The card is on the screen's LEFT: its corners are concentric with the screen's left corners, i.e. the screen
-    // radius minus the 10 dp inset. One radius for all four corners; 10 dp from the left, top and bottom edges.
-    val inset = 10.dp
-    val corner = (rememberScreenCornerRadius(RoundedCorner.POSITION_TOP_LEFT) - inset).coerceIn(12.dp, 28.dp)
+    // radius minus the 4 dp inset. One radius for all four corners; 4 dp from the left, top and bottom edges.
+    val inset = 4.dp
+    val corner = (rememberScreenCornerRadius(RoundedCorner.POSITION_TOP_LEFT) - inset).coerceIn(12.dp, 32.dp)
     val drawerShape = RoundedCornerShape(corner)
     // Full height: the card starts under the status bar and ends above the navigation bar, with the same
     // 8 dp gap at the top and at the bottom. Its content is pushed clear of the system bars.
