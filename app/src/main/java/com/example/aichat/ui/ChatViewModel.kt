@@ -17,6 +17,8 @@ import com.example.aichat.ui.model.ChatUiState
 import com.example.aichat.ui.model.UiMessage
 import com.example.aichat.ui.model.friendlyError
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -304,6 +306,33 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val continuePrompt = "Продолжи с того места, где остановился."
+
+    /** «Продолжить» after Stop: asks the model to carry on from the partial answer, which stays in the history. */
+    fun continueReply() {
+        if (_state.value.isStreaming) return
+        val chatId = currentChatId ?: return
+        val last = _state.value.messages.lastOrNull() ?: return
+        if (last.isUser || !last.stopped) return
+
+        streamingJob = viewModelScope.launch {
+            val target = resolveTarget() ?: return@launch
+            val userMsg = ChatMessage(
+                id = UUID.randomUUID().toString(),
+                chatId = chatId,
+                role = Role.User,
+                content = continuePrompt
+            )
+            repo.saveMessage(userMsg)
+            freshIds += userMsg.id
+            _state.value = _state.value.copy(
+                messages = _state.value.messages.map { if (it.id == last.id) it.copy(stopped = false) else it } +
+                    UiMessage(userMsg.id, true, continuePrompt)
+            )
+            runReply(target.provider, target.model, chatId, target.systemPrompt, target.temperature)
+        }
+    }
+
     /**
      * Streams one assistant reply for the current conversation.
      *
@@ -381,7 +410,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             stopped = true   // user pressed Stop: keep what has been received
             throw e
         } catch (e: Exception) {
-            failure = friendlyError(e)
+            // A cancelled socket read throws IOException: when the job is no longer active it was Stop, not an error.
+            if (currentCoroutineContext().isActive) failure = friendlyError(e) else stopped = true
         } finally {
             val failureText = failure
             val wasStopped = stopped
@@ -420,7 +450,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         if (m.id != assistantId) {
                             m
                         } else when {
-                            hasAnswer -> m.copy(content = finalText, isStreaming = false, error = problem)
+                            hasAnswer -> m.copy(content = finalText, isStreaming = false, error = problem, stopped = wasStopped)
                             problem != null -> m.copy(content = "", isStreaming = false, error = problem)
                             // Stopped before any text: drop the empty placeholder.
                             else -> null
