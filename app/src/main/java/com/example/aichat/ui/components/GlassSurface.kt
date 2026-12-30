@@ -1,0 +1,76 @@
+package com.example.aichat.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
+
+/**
+ * Glass panel for bubbles, cards, the input bar and the model popover.
+ *
+ * Without a blur backdrop (no extra dependency): a translucent tint, a thin violet-to-cyan
+ * edge, a faint top highlight (the "refraction" look) and a soft indigo shadow.
+ * Content colour is propagated through LocalContentColor so text stays readable.
+ */
+@Composable
+fun GlassSurface(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    contentAlignment: Alignment = Alignment.TopStart,
+    shape: Shape = RoundedCornerShape(20.dp),
+    content: @Composable BoxScope.() -> Unit
+) {
+    val dark = LocalGlassDark.current
+    val fill = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
+    val highlight = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent)
+    )
+
+    CompositionLocalProvider(LocalContentColor provides LocalGlassContent.current) {
+        Box(
+            modifier = modifier
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .shadow(
+                    elevation = 12.dp,
+                    shape = shape,
+                    ambientColor = Color(0x596D28D9),
+                    spotColor = Color(0x661E1B4B)
+                )
+                .clip(shape)
+                .background(fill)
+                .drawBehind { drawRect(highlight) }
+                .border(1.dp, glassEdgeBrush(dark), shape),
+            contentAlignment = contentAlignment,
+            content = content
+        )
+    }
+}
+
+/** Thin edge for glass panels: violet -> cyan -> faint white on dark, plain white on light. */
+fun glassEdgeBrush(dark: Boolean): Brush =
+    if (dark) {
+        Brush.linearGradient(
+            listOf(
+                Color(0xFFA78BFA).copy(alpha = 0.60f),
+                Color(0xFF38BDF8).copy(alpha = 0.40f),
+                Color.White.copy(alpha = 0.18f)
+            )
+        )
+    } else {
+        SolidColor(Color.White.copy(alpha = 0.9f))
+    }

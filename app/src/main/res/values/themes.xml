@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Compose-only app: the Android theme just provides a transparent window
+         so the Compose Liquid Glass background can extend edge-to-edge. -->
+    <style name="Theme.AiChat" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

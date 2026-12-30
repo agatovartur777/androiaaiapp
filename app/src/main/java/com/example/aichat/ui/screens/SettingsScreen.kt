@@ -1,0 +1,503 @@
+package com.example.aichat.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.aichat.BuildConfig
+import com.example.aichat.data.settings.ApiProvider
+import com.example.aichat.ui.SettingsViewModel
+import com.example.aichat.ui.components.LiquidGlassBackground
+import com.example.aichat.ui.components.LocalGlassContent
+import com.example.aichat.ui.components.glassContentForTheme
+import com.example.aichat.ui.components.ProviderCard
+import com.example.aichat.ui.components.ProviderEditorDialog
+import com.example.aichat.ui.components.springClickable
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.platform.LocalContext
+import com.example.aichat.CrashLog
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Switch
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.sp
+import com.example.aichat.AiChatApplication
+import com.example.aichat.data.settings.UiSettings
+import com.example.aichat.ui.ChatViewModel
+import com.example.aichat.ui.theme.HackedFontFamily
+
+/** What the editor dialog is currently editing. */
+private class EditorRequest(val provider: ApiProvider, val isNew: Boolean)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenAgents: () -> Unit,
+    viewModel: SettingsViewModel = viewModel()
+) {
+    val providers by viewModel.providers.collectAsStateWithLifecycle()
+    val glassContent = glassContentForTheme()
+    var editor by remember { mutableStateOf<EditorRequest?>(null) }
+    val context = LocalContext.current
+    var showLog by remember { mutableStateOf(false) }
+    var crashReport by remember { mutableStateOf(CrashLog.read(context)) }
+    val uiPrefs = remember(context) { (context.applicationContext as AiChatApplication).container.ui }
+    val ui by uiPrefs.settings.collectAsStateWithLifecycle()
+    // Same ChatViewModel instance as the chat screen (activity scope), so clearing history updates the chat too.
+    val chatVm: ChatViewModel = viewModel()
+    var confirmClear by remember { mutableStateOf(false) }
+
+    LiquidGlassBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            "НАСТРОЙКИ",
+                            color = glassContent,
+                            fontFamily = HackedFontFamily,
+                            letterSpacing = 2.sp
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                    actions = {
+                        ErrorLogButton(
+                            hasError = crashReport != null,
+                            onClick = { showLog = true }
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Назад",
+                                tint = glassContent
+                            )
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "API-ПРОВАЙДЕРЫ",
+                            fontFamily = HackedFontFamily,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = glassContent
+                        )
+                        Text(
+                            "тапни по карточке чтобы выбрать сервис ИИ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = glassContent.copy(alpha = 0.7f)
+                        )
+                        Text(
+                            "модель сервиса выбирается в чате над полем ввода ^~^",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = glassContent.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+
+                item(key = "add") {
+                    AddApiButton(
+                        onClick = {
+                            editor = EditorRequest(
+                                provider = ApiProvider(name = "Новый API", baseUrl = "https://"),
+                                isNew = true
+                            )
+                        }
+                    )
+                }
+
+                item(key = "agents") {
+                    AgentsEntryButton(onClick = onOpenAgents)
+                }
+
+                items(providers, key = { it.id }) { provider ->
+                    ProviderCard(
+                        provider = provider,
+                        onActivate = { viewModel.setActive(provider.id) },
+                        onEdit = { editor = EditorRequest(provider = provider, isNew = false) },
+                        onDelete = { viewModel.delete(provider.id) },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+
+                item(key = "prefs") {
+                    PreferencesCard(
+                        ui = ui,
+                        onTheme = { uiPrefs.setThemeMode(it) },
+                        onTextSize = { uiPrefs.setTextSize(it) },
+                        onAutoScroll = { uiPrefs.setAutoScroll(it) },
+                        onTapHaptics = { uiPrefs.setTapHaptics(it) },
+                        onTypeHaptics = { uiPrefs.setTypeHaptics(it) },
+                        onClearHistory = { confirmClear = true }
+                    )
+                }
+
+                item(key = "version") {
+                    Spacer(Modifier.padding(4.dp))
+                    Text(
+                        text = "TEST BUILD 18",
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        color = glassContent,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "Версия ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        color = glassContent.copy(alpha = 0.5f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
+        if (confirmClear) {
+            AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text("Очистить историю чатов?") },
+                text = { Text("Все сохранённые чаты будут удалены. API-профили не затронутся.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        chatVm.clearHistory()
+                        confirmClear = false
+                    }) { Text("Очистить") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClear = false }) { Text("Отмена") }
+                }
+            )
+        }
+
+        if (showLog) {
+            ErrorLogSheet(
+                report = crashReport,
+                onCopy = { text ->
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("Лог ошибок", text))
+                },
+                onClear = {
+                    CrashLog.clear(context)
+                    crashReport = null
+                },
+                onDismiss = { showLog = false }
+            )
+        }
+
+        editor?.let { request ->
+            ProviderEditorDialog(
+                initial = request.provider,
+                isNew = request.isNew,
+                onDismiss = { editor = null },
+                onSave = { saved ->
+                    viewModel.save(saved, request.isNew)
+                    editor = null
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddApiButton(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF06B6D4))
+                )
+            )
+            .springClickable(onClick = onClick)
+            .padding(vertical = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Добавить API",
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium
+        )
+    }
+}
+
+/**
+ * Small glass-style badge in the top bar. Red when there is a logged error, dimmed otherwise.
+ * Tapping it opens [ErrorLogSheet] content; it is never a large button.
+ */
+@Composable
+private fun ErrorLogButton(hasError: Boolean, onClick: () -> Unit) {
+    val glass = LocalGlassContent.current
+    Box(
+        Modifier
+            .padding(end = 8.dp)
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(
+                if (hasError) Color(0xFFEF4444).copy(alpha = 0.85f) else glass.copy(alpha = 0.10f)
+            )
+            .border(1.dp, glass.copy(alpha = if (hasError) 0.35f else 0.18f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.BugReport,
+            contentDescription = "Лог ошибок",
+            tint = if (hasError) Color.White else glass.copy(alpha = 0.45f),
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+/** Bottom sheet with the last error/crash log: copy and clear. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ErrorLogSheet(
+    report: String?,
+    onCopy: (String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("ДИАГНОСТИКА", fontFamily = HackedFontFamily, style = MaterialTheme.typography.titleMedium)
+            if (report == null) {
+                Text(
+                    "Ошибок не зафиксировано",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    SelectionContainer {
+                        Text(report, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { onCopy(report) }) { Text("Скопировать") }
+                    TextButton(onClick = onClear) { Text("Очистить") }
+                }
+            }
+        }
+    }
+}
+
+/** Interface settings: theme, text size, auto-scroll, haptics, clear history. Applied at once. */
+@Composable
+private fun PreferencesCard(
+    ui: UiSettings,
+    onTheme: (String) -> Unit,
+    onTextSize: (String) -> Unit,
+    onAutoScroll: (Boolean) -> Unit,
+    onTapHaptics: (Boolean) -> Unit,
+    onTypeHaptics: (Boolean) -> Unit,
+    onClearHistory: () -> Unit
+) {
+    val glass = LocalGlassContent.current
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glass.copy(alpha = 0.08f))
+            .border(1.dp, glass.copy(alpha = 0.14f), shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            "НАСТРОЙКИ ЧАТА",
+            fontFamily = HackedFontFamily,
+            style = MaterialTheme.typography.titleMedium,
+            color = glass
+        )
+        SettingLabel("Тема")
+        ChoiceRow(
+            options = listOf("system" to "Системная", "dark" to "Тёмная", "light" to "Светлая"),
+            selected = ui.themeMode,
+            onSelect = onTheme
+        )
+        SettingLabel("Размер текста в чате")
+        ChoiceRow(
+            options = listOf("small" to "Мелкий", "normal" to "Стандартный", "large" to "Крупный"),
+            selected = ui.textSize,
+            onSelect = onTextSize
+        )
+        SwitchRow("Автоскролл при генерации", ui.autoScroll, onAutoScroll)
+        SwitchRow("Вибрация при нажатиях", ui.tapHaptics, onTapHaptics)
+        SwitchRow("Вибрация во время ответа ИИ", ui.typeHaptics, onTypeHaptics)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .clickable(onClick = onClearHistory)
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Очистить историю чатов", color = Color(0xFFEF4444))
+        }
+    }
+}
+
+@Composable
+private fun SettingLabel(text: String) {
+    val glass = LocalGlassContent.current
+    Text(text, style = MaterialTheme.typography.bodySmall, color = glass.copy(alpha = 0.7f))
+}
+
+@Composable
+private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    val glass = LocalGlassContent.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(glass.copy(alpha = 0.06f))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEach { (key, label) ->
+            val active = key == selected
+            val fill: Brush = if (active) {
+                Brush.horizontalGradient(listOf(Color(0xFF8B5CF6), Color(0xFF38BDF8)))
+            } else {
+                SolidColor(Color.Transparent)
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(fill)
+                    .clickable { onSelect(key) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) Color.White else glass
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val glass = LocalGlassContent.current
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            color = glass,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** Neutral (grey-indigo) entry to the agents screen, placed right below «+ Добавить API». */
+@Composable
+private fun AgentsEntryButton(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF55556E), Color(0xFF3F4156))
+                )
+            )
+            .springClickable(onClick = onClick)
+            .padding(vertical = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Агенты",
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium
+        )
+    }
+}

@@ -1,0 +1,268 @@
+package com.example.aichat.ui.components
+
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import com.example.aichat.ui.model.UiMessage
+import kotlinx.coroutines.delay
+
+private val UserBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)
+private val AssistantBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
+
+/**
+ * One chat message.
+ *
+ * [displayed] is passed only for the streaming assistant message: the text revealed by the
+ * typewriter. It is read inside the leaf composables only, so each tick redraws that bubble's
+ * text, not the list. While nothing is revealed yet, the bubble shows just the orb, no container.
+ *
+ * Tap on a finished message with text: the list owner toggles [menuOpen], and a «Копировать»
+ * plate opens under the bubble. The plate is hidden while the message is still streaming.
+ */
+@Composable
+fun MessageBubble(
+    message: UiMessage,
+    displayed: State<String>?,
+    showRetry: Boolean,
+    onRetry: () -> Unit,
+    menuOpen: Boolean = false,
+    onToggleMenu: () -> Unit = {},
+    onCloseMenu: () -> Unit = {}
+) {
+    val isUser = message.isUser
+    val streamingNow = rememberUpdatedState(message.isStreaming)
+    val displayedNow = rememberUpdatedState(displayed)
+    // Changes only when the waiting state flips, not on every typing tick.
+    val waiting by remember {
+        derivedStateOf { streamingNow.value && displayedNow.value?.value.isNullOrEmpty() }
+    }
+    val canCopy = !message.isStreaming && message.content.isNotBlank()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+        ) {
+            if (isUser) {
+                Surface(
+                    shape = UserBubbleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .clickable(enabled = canCopy, onClick = onToggleMenu)
+                ) {
+                    Text(
+                        text = message.content,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+            } else {
+                Crossfade(targetState = waiting, animationSpec = tween(200), label = "waitingToText") { isWaiting ->
+                    if (isWaiting) {
+                        WaitingOrb()
+                    } else {
+                        GlassSurface(
+                            modifier = Modifier.fillMaxWidth(0.86f),
+                            shape = AssistantBubbleShape,
+                            onClick = if (canCopy) onToggleMenu else null
+                        ) {
+                            AssistantBody(message, displayed, showRetry, onRetry)
+                        }
+                    }
+                }
+            }
+        }
+
+        CopyPlateSlot(
+            visible = menuOpen && canCopy,
+            text = message.content,
+            onDismiss = onCloseMenu
+        )
+    }
+}
+
+/**
+ * Expands the «Копировать» plate under the bubble (pushes the messages below it down),
+ * and collapses it again. Kept outside the bubble's Column scope on purpose.
+ */
+@Composable
+private fun CopyPlateSlot(visible: Boolean, text: String, onDismiss: () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
+        ) + fadeIn(animationSpec = spring()),
+        exit = shrinkVertically() + fadeOut()
+    ) {
+        CopyPlate(text = text, onDismiss = onDismiss)
+    }
+}
+
+/** Small glass pill «Копировать». Copies the full text, shows «Скопировано» with a tick and a toast. */
+@Composable
+private fun CopyPlate(text: String, onDismiss: () -> Unit) {
+    val glass = LocalGlassContent.current
+    val dark = LocalGlassDark.current
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(900)
+            onDismiss()
+        }
+    }
+
+    val shape = RoundedCornerShape(50)
+    val edge = if (dark) {
+        Brush.linearGradient(listOf(Color(0xFFA78BFA).copy(alpha = 0.75f), Color(0xFF38BDF8).copy(alpha = 0.6f)))
+    } else {
+        SolidColor(Color.White.copy(alpha = 0.9f))
+    }
+    Row(
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(shape)
+            .background(if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.6f))
+            .border(1.dp, edge, shape)
+            .springClickable(enabled = !copied) {
+                clipboard.setText(AnnotatedString(text))
+                Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
+                copied = true
+            }
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (copied) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = null,
+                tint = Color(0xFF34D399),
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            if (copied) "Скопировано" else "Копировать",
+            style = MaterialTheme.typography.labelLarge,
+            color = glass
+        )
+    }
+}
+
+/** Soft glowing orb shown while the model is thinking. No box, no border, no square. */
+@Composable
+private fun WaitingOrb() {
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val scale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0.7f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow),
+        label = "orbAppear"
+    )
+    Box(
+        Modifier
+            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = scale
+            }
+    ) {
+        AiOrbLoader()
+    }
+}
+
+@Composable
+private fun AssistantBody(
+    message: UiMessage,
+    displayed: State<String>?,
+    showRetry: Boolean,
+    onRetry: () -> Unit
+) {
+    Column(Modifier.padding(12.dp)) {
+        if (message.isStreaming) {
+            // While streaming: plain Text only, never Markdown.
+            PlainStreamingText(displayed?.value.orEmpty())
+        } else if (message.content.isNotEmpty()) {
+            // Finished (typing done, saved to Room): Markdown, once.
+            MarkdownText(message.content)
+        }
+
+        message.error?.let { error ->
+            Text(
+                text = error,
+                modifier = Modifier.padding(top = 6.dp),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+
+        if (showRetry && message.error != null) {
+            TextButton(onClick = onRetry) {
+                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Повторить")
+            }
+        }
+    }
+}
