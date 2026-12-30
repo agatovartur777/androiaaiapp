@@ -1,5 +1,9 @@
 package com.example.aichat.ui.components
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -108,7 +112,7 @@ fun MessageBubble(
                     shadowElevation = 4.dp,
                     modifier = Modifier
                         .widthIn(max = 320.dp)
-                        .clickable(enabled = canCopy, onClick = onToggleMenu)
+                        .tapToActivate(canCopy, onToggleMenu)
                 ) {
                     Text(
                         text = message.content,
@@ -123,9 +127,8 @@ fun MessageBubble(
                         WaitingOrb()
                     } else {
                         GlassSurface(
-                            modifier = Modifier.fillMaxWidth(0.86f),
-                            shape = AssistantBubbleShape,
-                            onClick = if (canCopy) onToggleMenu else null
+                            modifier = Modifier.fillMaxWidth(0.86f).tapToActivate(canCopy, onToggleMenu),
+                            shape = AssistantBubbleShape
                         ) {
                             AssistantBody(message, displayed, showRetry, onRetry, showContinue, onContinue)
                         }
@@ -293,3 +296,29 @@ private fun AssistantBody(
         }
     }
 }
+
+/**
+ * Opens the copy plate on a tap or a long press anywhere on the bubble (text, code, tables).
+ * Read in the Initial pass and never consumed, so links and the Markdown text view keep their own
+ * touches; a drag beyond touch slop cancels it. Activates on release.
+ */
+internal fun Modifier.tapToActivate(enabled: Boolean, onActivate: () -> Unit): Modifier =
+    if (!enabled) this else this.pointerInput(enabled) {
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var inside = true
+            var released = false
+            while (!released) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if ((change.position - down.position).getDistance() > slop) {
+                    inside = false
+                    break
+                }
+                released = !change.pressed
+            }
+            if (inside && released) onActivate()
+        }
+    }
+
