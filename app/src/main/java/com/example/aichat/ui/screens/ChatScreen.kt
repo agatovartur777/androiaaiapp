@@ -244,8 +244,6 @@ fun ChatScreen(
     // 0 = no blur drawn, 1 = full blur. Animated (fade out during the drawer / shift animation, fade in after it
     // and at start once the layer exists): the blur never switches on or off in one frame.
     val blurFade = remember { Animatable(0f) }
-    // Input-field plate fade-in: starts with the blur (same trigger, same 280 ms FastOutSlowIn), so plate and blur appear together.
-    val entryFade = remember { Animatable(0f) }
     // Revision of the blur: bumped by the event flow below (scroll / stream / content change, at most every 90 ms,
     // never while a drawer or chat-shift animation runs). Header, capsule and list redraw when it changes.
     var blurTick by remember { mutableStateOf(0) }
@@ -300,15 +298,6 @@ fun ChatScreen(
             // Read in the draw phase by the blur draws only (header, capsule), never in composition.
             blurGate.moving = {
                 slide != (if (drawerOpen) drawerWidth else 0.dp) || chatShift != (if (drawerOpen) 48.dp else 0.dp)
-            }
-
-            LaunchedEffect(blurPathOn) {
-                if (!blurPathOn) return@LaunchedEffect
-                snapshotFlow { blurTick > 0 }
-                    .distinctUntilChanged()
-                    .collectLatest { on ->
-                        if (on) entryFade.animateTo(1f, tween(durationMillis = 280, easing = FastOutSlowInEasing))
-                    }
             }
 
             // Blur fade: on = a layer exists (first revision) and no drawer / shift animation runs.
@@ -610,7 +599,8 @@ fun ChatScreen(
                                     viewModel.stopStreaming()
                                 },
                                 blurModifier = inputBlurModifier,
-                                plateFade = { if (blurPathOn) entryFade.value else 1f }
+                                // Same animated value as the capsule blur: plate and blur fade together, never apart.
+                                plateFade = { if (blurPathOn) blurFade.value else 1f }
                             )
                         }
                     }
