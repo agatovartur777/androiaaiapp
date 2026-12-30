@@ -210,9 +210,9 @@ fun ChatScreen(
                 animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
                 label = "drawerSlide"
             )
-            // The chat only shifts a light 80dp to the right (parallax), it never leaves the screen.
+            // The chat only shifts a light 64dp to the right (parallax), it never leaves the screen.
             val chatShift by animateDpAsState(
-                targetValue = if (drawerOpen) 80.dp else 0.dp,
+                targetValue = if (drawerOpen) 64.dp else 0.dp,
                 animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
                 label = "chatShift"
             )
@@ -285,6 +285,14 @@ fun ChatScreen(
                 ) { padding ->
                     // Height of the input panel (set by the panel Column below), so the fade sits right above it.
                     var panelHeightPx by remember { mutableStateOf(0) }
+                    // Top fade: shown only when older messages can still scroll up (reverseLayout: "up" = forward).
+                    val canScrollUp by remember { derivedStateOf { listState.canScrollForward } }
+                    val topFadeAlpha by animateFloatAsState(
+                        targetValue = if (canScrollUp) 1f else 0f,
+                        animationSpec = tween(250),
+                        label = "topFade"
+                    )
+                    val maskBase = backdropBase()
                     val panelDp = with(LocalDensity.current) { panelHeightPx.toDp() }
                     // Rest position of the list: above the input panel and the 40 dp mask zone.
                     val listBottomPad = if (panelHeightPx > 0) panelDp + 16.dp else 120.dp
@@ -325,6 +333,20 @@ fun ChatScreen(
                                     )
                                 }
                             }
+
+                            // Top fade under the header: text dissolves upward; hidden for short or empty chats.
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(40.dp)
+                                    .graphicsLayer { alpha = topFadeAlpha }
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(maskBase.copy(alpha = 0.8f), maskBase.copy(alpha = 0f))
+                                        )
+                                    )
+                            )
 
                             SnackbarHost(
                                 hostState = snackbarHostState,
@@ -588,7 +610,7 @@ private fun HistoryDrawer(
 private fun ChatRow(chat: Chat, active: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
     val glass = LocalGlassContent.current
     val activeBrush: Brush = Brush.horizontalGradient(
-        listOf(Color(0x448B5CF6), Color(0x2206B6D4))
+        listOf(Color(0x4414B8A6), Color(0x223B82F6))
     )
     Row(
         Modifier
@@ -626,7 +648,7 @@ private fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .size(56.dp)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB))))
+            .background(Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))))
             .springClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -751,7 +773,7 @@ private fun ChatInputBar(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF0D9488), Color(0xFF2563EB))))
+                    .background(Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))))
             ) {
                 Icon(
                     imageVector = if (isStreaming) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
