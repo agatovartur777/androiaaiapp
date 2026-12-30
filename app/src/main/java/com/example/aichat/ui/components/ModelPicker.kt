@@ -89,6 +89,7 @@ fun ModelChip(
     expanded: Boolean,
     onClick: () -> Unit,
     avatarPath: String? = null,
+    dense: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val dark = LocalGlassDark.current
@@ -102,7 +103,7 @@ fun ModelChip(
         label = "chipArrow"
     )
     val shape = RoundedCornerShape(50)
-    val fill = if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.6f)
+    val fill = if (dense) denseGlassFill(dark) else if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.6f)
     val edge = if (dark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.9f)
 
     Row(
