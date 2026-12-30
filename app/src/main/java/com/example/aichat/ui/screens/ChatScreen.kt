@@ -230,53 +230,36 @@ fun ChatScreen(
             .collect { appHaptics.typeTick() }
     }
 
-    // Layers: the list and the whole chat are recorded; blurred copies are drawn ONLY under the header bar and
-    // under the drawer panel (API 31+). Nothing else is blurred.
+    // ONE blur for the whole screen: the list is recorded into listLayer; blurLayer = backdrop + list, blurred once
+    // by a single BlurEffect, re-recorded at most every 60 ms by a single throttle. The header bar and the input
+    // capsule both draw this SAME layer, each clipped to its own shape. Replies, tables and code are under it too.
     val listLayer = rememberGraphicsLayer()
-    val headerBlurLayer = rememberGraphicsLayer()
-    val headerBlurThrottle = remember { BlurThrottle(60L) }
-    val listBlurThrottle = remember { BlurThrottle(60L) }
-    val headerBlurEffect = remember { BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX) }
+    val blurLayer = rememberGraphicsLayer()
+    val blurThrottle = remember { BlurThrottle(60L) }
+    val blurEffect = remember { BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX) }
+    val blurTickCounter = remember { IntArray(1) }
+    // Written after each re-record (never read in the list), so the header and the capsule redraw with the fresh blur.
+    var blurTick by remember { mutableStateOf(0) }
     val blurPathOn = HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val glassDark = LocalGlassDark.current
     val headerExtendDp = HEADER_BLUR_EXTEND_DP.dp
-    // Size of the message area (the whole screen minus the bottom inset): the backdrop is painted into it.
-    var listAreaPx by remember { mutableStateOf(IntSize.Zero) }
-    // Input capsule blur: its own layer, its own 60 ms throttle; it copies the list (with the backdrop)
-    // only under the capsule, plus a margin, and is drawn clipped to the capsule shape, BEFORE the plate.
-    val inputBlurLayer = rememberGraphicsLayer()
-    val inputBlurThrottle = remember { BlurThrottle(60L) }
-    val inputBlurEffect = remember { BlurEffect(radiusX = INPUT_BLUR_PX, radiusY = INPUT_BLUR_PX) }
     var capsuleOriginRoot by remember { mutableStateOf(Offset.Zero) }
     var listOriginRoot by remember { mutableStateOf(Offset.Zero) }
     val inputBlurModifier = Modifier
         .onGloballyPositioned { capsuleOriginRoot = it.positionInRoot() }
         .drawBehind {
+            @Suppress("UNUSED_VARIABLE") val tick = blurTick
             if (INPUT_BLUR_ON && blurPathOn) {
                 try {
-                    if (inputBlurLayer.renderEffect !== inputBlurEffect) {
-                        inputBlurLayer.renderEffect = inputBlurEffect
-                    }
-                    val m = INPUT_BLUR_MARGIN_PX
-                    val w = size.width.roundToInt()
-                    val h = size.height.roundToInt()
-                    if (inputBlurThrottle.due(SystemClock.uptimeMillis())) {
-                        val area = listAreaPx
-                        val ox = capsuleOriginRoot.x - listOriginRoot.x - m
-                        val oy = capsuleOriginRoot.y - listOriginRoot.y - m
-                        inputBlurLayer.record(IntSize(w + 2 * m, h + 2 * m)) {
-                            withTransform({ translate(left = -ox, top = -oy) }) {
-                                drawLiquidBackdrop(Size(area.width.toFloat(), area.height.toFloat()), glassDark)
-                                drawLayer(listLayer)
-                            }
-                        }
-                    }
+                    // Same layer as the header: the capsule shows the blurred list at its own place, clipped to its shape.
                     val path = Path().apply {
                         addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(size.height / 2f)))
                     }
+                    val ox = capsuleOriginRoot.x - listOriginRoot.x
+                    val oy = capsuleOriginRoot.y - listOriginRoot.y
                     clipPath(path) {
-                        withTransform({ translate(left = -m.toFloat(), top = -m.toFloat()) }) {
-                            drawLayer(inputBlurLayer)
+                        withTransform({ translate(left = -ox, top = -oy) }) {
+                            drawLayer(blurLayer)
                         }
                     }
                 } catch (e: Exception) {
@@ -284,6 +267,7 @@ fun ChatScreen(
                 }
             }
         }
+
 
 
     LiquidGlassBackground {
@@ -332,14 +316,28 @@ fun ChatScreen(
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .onSizeChanged { listAreaPx = it }
                                     .onGloballyPositioned { listOriginRoot = it.positionInRoot() }
                                     .clipToBounds()
                                     .drawWithContent {
-                                        // The list is copied into its layer at most every 60 ms, and only when the header blur needs it.
-                                        if (blurPathOn && listBlurThrottle.due(SystemClock.uptimeMillis())) {
-                                            listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
-                                                this@drawWithContent.drawContent()
+                                        // The list is copied into listLayer and, in the same step, the shared blurred copy is re-recorded.
+                                        // Both at most every 60 ms. The header and the capsule read blurLayer in their own draw.
+                                        if (blurPathOn && blurThrottle.due(SystemClock.uptimeMillis())) {
+                                            try {
+                                                listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                                    this@drawWithContent.drawContent()
+                                                }
+                                                if (blurLayer.renderEffect !== blurEffect) {
+                                                    blurLayer.renderEffect = blurEffect
+                                                }
+                                                blurLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                                    // Backdrop first: the blurred copy is opaque everywhere, so sharp text cannot show through it.
+                                                    drawLiquidBackdrop(size, glassDark)
+                                                    drawLayer(listLayer)
+                                                }
+                                                blurTickCounter[0]++
+                                                blurTick = blurTickCounter[0]
+                                            } catch (e: Exception) {
+                                                // Fallback: no blur this frame; the list is still drawn below.
                                             }
                                             drawLayer(listLayer)
                                         } else {
@@ -386,27 +384,11 @@ fun ChatScreen(
                                     .onSizeChanged { headerHeightPx = it.height }
                                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
-                                        val w = size.width.roundToInt()
-                                        val h = size.height.roundToInt()
                                         val fadePx = minOf(HEADER_FADE_DP.dp.toPx(), size.height * 0.6f)
                                         if (blurPathOn) {
                                             try {
-                                                if (headerBlurLayer.renderEffect !== headerBlurEffect) {
-                                                    headerBlurLayer.renderEffect = headerBlurEffect
-                                                }
-                                                if (headerBlurThrottle.due(SystemClock.uptimeMillis())) {
-                                                    // Recorded taller than the bar: the blur gets real pixels at the bottom edge, so it is not weaker there.
-                                                    val area = listAreaPx
-                                                    headerBlurLayer.record(IntSize(w, h + BLUR_EXTRA_PX)) {
-                                                        // Backdrop first: the blurred copy is opaque everywhere, so sharp text
-                                                        // under the header (user AND assistant replies) cannot show through it.
-                                                        if (area.width > 0) {
-                                                            drawLiquidBackdrop(Size(area.width.toFloat(), area.height.toFloat()), glassDark)
-                                                        }
-                                                        drawLayer(listLayer)
-                                                    }
-                                                }
-                                                clipRect(0f, 0f, size.width, size.height) { drawLayer(headerBlurLayer) }
+                                                @Suppress("UNUSED_VARIABLE") val tick = blurTick
+                                                clipRect(0f, 0f, size.width, size.height) { drawLayer(blurLayer) }
                                             } catch (e: Exception) {
                                                 // Fallback: the translucent plate only.
                                             }
@@ -889,7 +871,7 @@ private fun ChatInputBar(
             .then(blurModifier),
         shape = RoundedCornerShape(50),
         // With the blur behind it the plate is a little more transparent; without blur it stays dense.
-        fill = denseGlassFill(LocalGlassDark.current).copy(alpha = if (blurOn) 0.75f else 0.92f)
+        fill = denseGlassFill(LocalGlassDark.current).copy(alpha = if (blurOn) 0.65f else 0.92f)
     ) {
         Row(
             // Field is 56dp tall (Material3 min), button 44dp centred: top/bottom gap 2+6=8dp, right gap 8dp.
@@ -981,7 +963,6 @@ private const val HEADER_FADE_DP = 40f
 /** How much lower the blur zone reaches under the header bar (dp). The bar itself does not move. */
 private const val HEADER_BLUR_EXTEND_DP = 32f
 /** Extra rows recorded under the bar so the blur has real pixels at its bottom edge. */
-private const val BLUR_EXTRA_PX = 48
 
 /** Lets a blur layer be re-recorded at most once per [intervalMs]; in between the last recording is drawn. */
 private class BlurThrottle(private val intervalMs: Long = 45L) {
@@ -1014,7 +995,4 @@ private fun rememberScreenCornerRadius(): Dp {
 private const val HEADER_BLUR_ON = true
 /** Off-switch for the input capsule blur. Set false to keep only the header blur. */
 private const val INPUT_BLUR_ON = true
-private const val INPUT_BLUR_PX = 16f
-/** Extra rows around the capsule copy so the blur has real pixels at its edges. */
-private const val INPUT_BLUR_MARGIN_PX = 24
 
