@@ -52,8 +52,8 @@ import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.flow.sample
 
 private val OrbPink = Color(0xFFF472B6)
-private val OrbViolet = Color(0xFF8B5CF6)
-private val OrbCyan = Color(0xFF38BDF8)
+private val OrbViolet = Color(0xFF0D9488)
+private val OrbCyan = Color(0xFF2563EB)
 
 /**
  * Loader shown inside the assistant bubble until the first text arrives.
