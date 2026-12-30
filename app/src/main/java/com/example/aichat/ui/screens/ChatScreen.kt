@@ -120,7 +120,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.sample
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
@@ -212,34 +211,9 @@ fun ChatScreen(
                 label = "drawerSlide"
             )
 
-            HistoryDrawer(
-                chats = chats,
-                currentChatId = state.chatId,
-                onSelect = { chat ->
-                    tap()
-                    viewModel.loadChat(chat.id)
-                    drawerOpen = false
-                },
-                onDelete = { chat -> viewModel.deleteChat(chat.id) },
-                onNewChat = {
-                    tap()
-                    viewModel.startNewChat()
-                    drawerOpen = false
-                },
-                onOpenSettings = {
-                    drawerOpen = false
-                    onOpenSettings()
-                },
-                modifier = Modifier
-                    .width(drawerWidth)
-                    .fillMaxHeight()
-                    .offset { IntOffset((slide - drawerWidth).roundToPx(), 0) }
-            )
-
             Box(
                 Modifier
                     .fillMaxSize()
-                    .offset { IntOffset(slide.roundToPx(), 0) }
             ) {
                 Scaffold(
                     containerColor = Color.Transparent,
@@ -427,6 +401,30 @@ fun ChatScreen(
                             }
                     )
                 }
+
+            HistoryDrawer(
+                chats = chats,
+                currentChatId = state.chatId,
+                onSelect = { chat ->
+                    tap()
+                    viewModel.loadChat(chat.id)
+                    drawerOpen = false
+                },
+                onDelete = { chat -> viewModel.deleteChat(chat.id) },
+                onNewChat = {
+                    tap()
+                    viewModel.startNewChat()
+                    drawerOpen = false
+                },
+                onOpenSettings = {
+                    drawerOpen = false
+                    onOpenSettings()
+                },
+                modifier = Modifier
+                    .width(drawerWidth)
+                    .fillMaxHeight()
+                    .offset { IntOffset((slide - drawerWidth).roundToPx(), 0) }
+            )
             }
         }
     }
@@ -449,16 +447,21 @@ private fun HistoryDrawer(
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
     // Flush to the left screen edge: no left corners; right corners 28dp (R). Fill, border and content share this shape.
-    val drawerShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 28.dp, bottomEnd = 28.dp)
+    val drawerShape = RoundedCornerShape(28.dp)
 
-    Column(
+    // Floating card: 10dp from the left, top and bottom edges, clear of the system bars. It overlays the chat.
+    Box(
         modifier
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
+    ) {
+    Column(
+        Modifier
+            .fillMaxSize()
             .clip(drawerShape)
             .background(base.copy(alpha = if (dark) 0.94f else 0.97f))
             .border(1.dp, glassEdgeBrush(dark), drawerShape)
-            // Full-height sheet: the glass fills the whole screen height, only the content is inset.
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -562,6 +565,7 @@ private fun HistoryDrawer(
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             textAlign = TextAlign.Center
         )
+    }
     }
 }
 
@@ -703,19 +707,11 @@ private fun ChatInputBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val interaction = remember { MutableInteractionSource() }
-            val focused by interaction.collectIsFocusedAsState()
-            val fieldShape = RoundedCornerShape(50)
             TextField(
                 value = text,
                 onValueChange = onTextChange,
                 modifier = Modifier
-                    .weight(1f)
-                    .border(
-                        1.dp,
-                        if (focused) Brush.linearGradient(listOf(Color(0xFFA78BFA), Color(0xFF38BDF8)))
-                        else SolidColor(Color.Transparent),
-                        fieldShape
-                    ),
+                    .weight(1f),
                 interactionSource = interaction,
                 textStyle = chatBodyStyle(),
                 placeholder = { Text("Сообщение ИИ…", color = glassContent.copy(alpha = 0.6f)) },
