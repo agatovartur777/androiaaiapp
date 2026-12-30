@@ -204,17 +204,23 @@ fun ChatScreen(
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val drawerWidth = minOf(maxWidth * 0.85f, 320.dp)
-            // Push drawer: the chat slides right by the drawer width, nothing is dimmed.
+            // The drawer slides in over its full width (slide).
             val slide by animateDpAsState(
                 targetValue = if (drawerOpen) drawerWidth else 0.dp,
                 animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
                 label = "drawerSlide"
             )
+            // The chat only shifts a light 80dp to the right (parallax), it never leaves the screen.
+            val chatShift by animateDpAsState(
+                targetValue = if (drawerOpen) 80.dp else 0.dp,
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                label = "chatShift"
+            )
 
             Box(
                 Modifier
                     .fillMaxSize()
-                    .offset { IntOffset(slide.roundToPx(), 0) }
+                    .offset { IntOffset(chatShift.roundToPx(), 0) }
             ) {
                 Scaffold(
                     containerColor = Color.Transparent,
