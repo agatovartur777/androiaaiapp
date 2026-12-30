@@ -122,7 +122,8 @@ fun MessageBubble(
                     )
                 }
             } else {
-                Crossfade(targetState = waiting, animationSpec = tween(200), label = "waitingToText") { isWaiting ->
+                // Instant switch between the orb and the bubble (no Crossfade: both would sit in the layout at once).
+                run { val isWaiting = waiting
                     if (isWaiting) {
                         WaitingOrb()
                     } else {
@@ -248,17 +249,12 @@ private fun AssistantBody(
     onContinue: () -> Unit = {}
 ) {
     Column(Modifier.padding(12.dp)) {
-        // Streaming: plain Text, never Markdown. Finished: Compose Markdown, once. Switched with a crossfade.
-        Crossfade(
-            targetState = message.isStreaming,
-            animationSpec = tween(250),
-            label = "streamToMarkdown"
-        ) { streaming ->
-            if (streaming) {
-                PlainStreamingText(displayed)
-            } else if (message.content.isNotEmpty()) {
-                ComposeMarkdownText(message.content)
-            }
+        // Streaming: plain Text, never Markdown. Finished: Compose Markdown, once. Instant switch, no Crossfade:
+        // a crossfade keeps both layers in the layout, so the bubble grew and overlapped its neighbours.
+        if (message.isStreaming) {
+            PlainStreamingText(displayed)
+        } else if (message.content.isNotEmpty()) {
+            ComposeMarkdownText(message.content)
         }
 
         message.error?.let { error ->
