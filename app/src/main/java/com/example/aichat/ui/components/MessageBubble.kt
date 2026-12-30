@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,8 @@ fun MessageBubble(
     displayed: State<String>?,
     showRetry: Boolean,
     onRetry: () -> Unit,
+    showContinue: Boolean = false,
+    onContinue: () -> Unit = {},
     menuOpen: Boolean = false,
     onToggleMenu: () -> Unit = {},
     onCloseMenu: () -> Unit = {}
@@ -124,7 +127,7 @@ fun MessageBubble(
                             shape = AssistantBubbleShape,
                             onClick = if (canCopy) onToggleMenu else null
                         ) {
-                            AssistantBody(message, displayed, showRetry, onRetry)
+                            AssistantBody(message, displayed, showRetry, onRetry, showContinue, onContinue)
                         }
                     }
                 }
@@ -237,7 +240,9 @@ private fun AssistantBody(
     message: UiMessage,
     displayed: State<String>?,
     showRetry: Boolean,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    showContinue: Boolean = false,
+    onContinue: () -> Unit = {}
 ) {
     Column(Modifier.padding(12.dp)) {
         // Streaming: plain Text, never Markdown. Finished: Markdown, once. Switched with a crossfade.
@@ -267,6 +272,23 @@ private fun AssistantBody(
                 Icon(Icons.Filled.Refresh, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Повторить")
+            }
+        }
+
+        if (showContinue) {
+            GlassSurface(
+                modifier = Modifier.padding(top = 8.dp),
+                onClick = onContinue,
+                shape = RoundedCornerShape(50)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Продолжить")
+                }
             }
         }
     }
