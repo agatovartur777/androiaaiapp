@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Compose-only app: the Android theme just provides a transparent window
-         so the Compose Liquid Glass background can extend edge-to-edge. -->
-    <style name="Theme.AiChat" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Compose-only app: the window itself is painted in the theme colour (light here, dark in values-night),
+         so the first frames and the system splash are never white on a dark theme. -->
+    <style name="Theme.AiChat" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg_light</item>
+        <item name="android:colorBackground">@color/splash_bg_light</item>
+        <item name="android:statusBarColor">@color/splash_bg_light</item>
+        <item name="android:navigationBarColor">@color/splash_bg_light</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/splash_bg_light</item>
+    </style>
 </resources>
