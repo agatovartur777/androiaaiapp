@@ -1,5 +1,17 @@
 package com.example.aichat.ui.screens
 
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import android.os.SystemClock
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
+import android.os.Build
+import android.view.RoundedCorner
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material.icons.filled.BugReport
 import com.example.aichat.CrashLog
@@ -223,6 +235,11 @@ fun ChatScreen(
             .collect { appHaptics.typeTick() }
     }
 
+    // Header blur: the list is recorded into a layer, a blurred copy is drawn only in the band under the header.
+    val listLayer = rememberGraphicsLayer()
+    val topBlurLayer = rememberGraphicsLayer()
+    val topBlurThrottle = remember { BlurThrottle() }
+
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val drawerWidth = minOf(maxWidth * 0.85f, 320.dp)
@@ -321,14 +338,6 @@ fun ChatScreen(
                         label = "topFade"
                     )
                     val maskBase = backdropBase()
-                    // Bottom edge: shown only while older content can slide under the input plate.
-                    // With reverseLayout, "scrolled up" means canScrollBackward (newer content is below).
-                    val canScrollDown by remember { derivedStateOf { listState.canScrollBackward } }
-                    val bottomFadeAlpha by animateFloatAsState(
-                        targetValue = if (canScrollDown) 1f else 0f,
-                        animationSpec = tween(250),
-                        label = "bottomFade"
-                    )
                     val panelDp = with(LocalDensity.current) { panelHeightPx.toDp() }
                     // Rest position of the list: above the input panel and the 40 dp mask zone.
                     val listBottomPad = if (panelHeightPx > 0) panelDp + 16.dp else 120.dp
@@ -349,6 +358,12 @@ fun ChatScreen(
                                 Modifier
                                     .fillMaxSize()
                                     .clipToBounds()
+                                    .drawWithContent {
+                                        listLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                            this@drawWithContent.drawContent()
+                                        }
+                                        drawLayer(listLayer)
+                                    }
                             ) {
                             LazyColumn(
                                 state = listState,
@@ -378,6 +393,30 @@ fun ChatScreen(
 
                             }
 
+                            // Header blur band: blurred copy of the list, only the top 40 dp, under the header.
+                            // BlurEffect works on API 31+; older APIs ignore it and keep the tint below.
+                            // Re-recorded at most every 100 ms. Any failure falls back to the tint only.
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = topFadeAlpha }
+                                    .drawWithContent {
+                                        if (topFadeAlpha > 0f) {
+                                            try {
+                                                topBlurLayer.renderEffect = BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX)
+                                                if (topBlurThrottle.due(SystemClock.uptimeMillis())) {
+                                                    topBlurLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                                                        drawLayer(listLayer)
+                                                    }
+                                                }
+                                                clipRect(0f, 0f, size.width, 40.dp.toPx()) { drawLayer(topBlurLayer) }
+                                            } catch (e: Exception) {
+                                                // Fallback: the gradient tint below is drawn anyway.
+                                            }
+                                        }
+                                    }
+                            )
+
                             // Top edge under the header: 48 dp, 4 eased stops, text dissolves upward.
                             // Hidden for short or empty chats (alpha follows canScrollForward).
                             Box(
@@ -393,26 +432,6 @@ fun ChatScreen(
                                                 0.35f to maskBase.copy(alpha = 0.45f),
                                                 0.7f to maskBase.copy(alpha = 0.18f),
                                                 1f to maskBase.copy(alpha = 0f)
-                                            )
-                                        )
-                                    )
-                            )
-
-                            // Bottom edge: 48 dp soft gradient right above the input plate. The plate itself is not changed.
-                            // Shown only while content can slide under the panel (canScrollBackward, reverseLayout).
-                            val fadeFrac = (48.dp / (48.dp + panelDp)).coerceIn(0.01f, 0.99f)
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .height(panelDp + 48.dp)
-                                    .graphicsLayer { alpha = bottomFadeAlpha }
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colorStops = arrayOf(
-                                                0f to maskBase.copy(alpha = 0f),
-                                                fadeFrac to maskBase.copy(alpha = 0.8f),
-                                                1f to maskBase.copy(alpha = 0.8f)
                                             )
                                         )
                                     )
@@ -553,9 +572,11 @@ private fun HistoryDrawer(
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
     // Flush to the left screen edge (0 dp), full height. Only the right corners are rounded (28 dp).
-    val drawerShape = RoundedCornerShape(topStart = 0.dp, topEnd = 28.dp, bottomEnd = 28.dp, bottomStart = 0.dp)
-    // Same glass as GlassSurface: white 0.10 (dark) / 0.55 (light), top highlight, glass rim. No layers, no blur.
-    val fill = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
+    val corner = rememberScreenCornerRadius()
+    val drawerShape = RoundedCornerShape(topStart = 0.dp, topEnd = corner, bottomEnd = corner, bottomStart = 0.dp)
+    // Dense glass (fallback alpha, no layer blur): theme background 0.70 dark / 0.82 light, top highlight, glass rim.
+    val base = backdropBase()
+    val fill = base.copy(alpha = if (dark) 0.70f else 0.82f)
     val highlight = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent))
     Box(
         modifier
@@ -892,3 +913,34 @@ private fun LazyItemScope.MessageRow(
         }
     }
 }
+
+private const val BLUR_PX = 16f
+
+/** Lets a blur layer be re-recorded at most once per [intervalMs]; in between the last recording is drawn. */
+private class BlurThrottle(private val intervalMs: Long = 100L) {
+    private var lastMs = 0L
+    fun due(nowMs: Long): Boolean {
+        if (lastMs != 0L && nowMs - lastMs < intervalMs) return false
+        lastMs = nowMs
+        return true
+    }
+}
+
+/**
+ * Corner radius of the physical screen (top-right), from the system on API 31+; 28 dp otherwise or when
+ * the window insets are not attached yet. Clamped to 20–32 dp.
+ */
+@Composable
+private fun rememberScreenCornerRadius(): Dp {
+    val view = LocalView.current
+    val density = LocalDensity.current.density
+    return remember(view, density) {
+        var dp = 28f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val px = view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.radius ?: 0
+            if (px > 0) dp = px / density
+        }
+        dp.coerceIn(20f, 32f).dp
+    }
+}
+
