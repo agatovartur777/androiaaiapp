@@ -82,7 +82,6 @@ import com.example.aichat.ui.components.springClickable
 import com.example.aichat.ui.theme.HackedFontFamily
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.ui.layout.ContentScale
 import com.example.aichat.ui.components.AvatarCircle
 import com.example.aichat.ui.components.AvatarSheet
