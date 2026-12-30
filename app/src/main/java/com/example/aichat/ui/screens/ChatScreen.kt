@@ -236,6 +236,7 @@ fun ChatScreen(
     val listLayer = rememberGraphicsLayer()
     val blurLayer = rememberGraphicsLayer()
     val blurEffect = remember { BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX) }
+    val blurGate = remember { BlurGate() }
     // Revision of the blur: bumped by the event flow below (scroll / stream / content change, at most every 90 ms,
     // never while a drawer or chat-shift animation runs). Header, capsule and list redraw when it changes.
     var blurTick by remember { mutableStateOf(0) }
@@ -250,7 +251,7 @@ fun ChatScreen(
         .onGloballyPositioned { capsuleOriginRoot = it.positionInRoot() }
         .drawBehind {
             @Suppress("UNUSED_VARIABLE") val tick = blurTick
-            if (INPUT_BLUR_ON && blurPathOn) {
+            if (INPUT_BLUR_ON && blurPathOn && !blurGate.moving()) {
                 try {
                     // Same layer as the header: the capsule shows the blurred list at its own place, clipped to its shape.
                     val path = Path().apply {
@@ -286,6 +287,10 @@ fun ChatScreen(
                 animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
                 label = "chatShift"
             )
+            // Read in the draw phase by the blur draws only (header, capsule), never in composition.
+            blurGate.moving = {
+                slide != (if (drawerOpen) drawerWidth else 0.dp) || chatShift != (if (drawerOpen) 48.dp else 0.dp)
+            }
 
             // Blur update trigger. Only events feed it: scroll position, message count, streamed text length.
             // Animations (drawer slide, chat shift) are excluded: the blur is simply not re-recorded during them,
@@ -412,7 +417,7 @@ fun ChatScreen(
                                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
                                         val fadePx = minOf(HEADER_FADE_DP.dp.toPx(), size.height * 0.6f)
-                                        if (blurPathOn) {
+                                        if (blurPathOn && !blurGate.moving()) {
                                             try {
                                                 @Suppress("UNUSED_VARIABLE") val tick = blurTick
                                                 clipRect(0f, 0f, size.width, size.height) { drawLayer(blurLayer) }
@@ -570,12 +575,16 @@ fun ChatScreen(
 
                 // Dim layer over the chat: neutral theme scrim (no accent), alpha follows the slide.
                 // Dark 0.55, light 0.35. Taps/drags are handled only while the drawer is open.
-                val openFraction = (slide / drawerWidth).coerceIn(0f, 1f)
+                val scrimColor = MaterialTheme.colorScheme.scrim
                 val dimAlpha = if (LocalGlassDark.current) 0.55f else 0.35f
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = dimAlpha * openFraction))
+                        // Read only in the draw phase: the slide animation does not recompose the chat screen.
+                        .drawBehind {
+                            val f = (slide / drawerWidth).coerceIn(0f, 1f)
+                            if (f > 0f) drawRect(scrimColor.copy(alpha = dimAlpha * f))
+                        }
                         .then(
                             if (drawerOpen) Modifier
                                 .pointerInput(Unit) {
@@ -633,17 +642,18 @@ private fun HistoryDrawer(
     val dark = LocalGlassDark.current
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
-    // Card: all four corners follow the screen corner radius. 10 dp inset from the left edge, 8 dp from top and
-    // bottom, system bars outside the card, so the corners are never cut by the status or navigation bar.
-    val corner = rememberScreenCornerRadius()
-    val drawerShape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = corner, bottomStart = corner)
+    // The card is on the screen's LEFT: its corners are concentric with the screen's left corners, i.e. the screen
+    // radius minus the 10 dp inset. One radius for all four corners; 10 dp from the left, top and bottom edges.
+    val inset = 10.dp
+    val corner = (rememberScreenCornerRadius(RoundedCorner.POSITION_TOP_LEFT) - inset).coerceIn(12.dp, 28.dp)
+    val drawerShape = RoundedCornerShape(corner)
     // Full height: the card starts under the status bar and ends above the navigation bar, with the same
     // 8 dp gap at the top and at the bottom. Its content is pushed clear of the system bars.
     val systemTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val systemBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier
-            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = inset, top = inset, bottom = inset)
     ) {
     // Same glass component as the settings, API and agent cards (shadow, top highlight, edge brush, radius),
     // with a dense fill so the text under the panel does not show through.
@@ -984,23 +994,28 @@ private fun LazyItemScope.MessageRow(
     }
 }
 
+/** Lets the blur draws skip the heavy blur while the drawer or the chat shift animates (plate only meanwhile). */
+private class BlurGate {
+    var moving: () -> Boolean = { false }
+}
+
 private const val BLUR_PX = 12f
 /** Height of the soft fade at the bottom edge of the header bar. */
 private const val HEADER_FADE_DP = 40f
 /** How much lower the blur zone reaches under the header bar (dp). The bar itself does not move. */
 private const val HEADER_BLUR_EXTEND_DP = 32f
 /**
- * Corner radius of the physical screen (top-right), from the system on API 31+; 28 dp otherwise or when
+ * Corner radius of the physical screen at the given corner, from the system on API 31+; 28 dp otherwise or when
  * the window insets are not attached yet. Clamped to 20–32 dp.
  */
 @Composable
-private fun rememberScreenCornerRadius(): Dp {
+private fun rememberScreenCornerRadius(position: Int): Dp {
     val view = LocalView.current
     val density = LocalDensity.current.density
-    return remember(view, density) {
+    return remember(view, density, position) {
         var dp = 28f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val px = view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.radius ?: 0
+            val px = view.rootWindowInsets?.getRoundedCorner(position)?.radius ?: 0
             if (px > 0) dp = px / density
         }
         dp.coerceIn(20f, 32f).dp
