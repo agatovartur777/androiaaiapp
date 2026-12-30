@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.graphicsLayer
  */
 fun Modifier.springClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
     val source = remember { MutableInteractionSource() }
+    val tapHaptic = LocalTapHaptic.current
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
@@ -36,6 +37,6 @@ fun Modifier.springClickable(enabled: Boolean = true, onClick: () -> Unit): Modi
             enabled = enabled,
             interactionSource = source,
             indication = null,
-            onClick = onClick
+            onClick = { tapHaptic(); onClick() }
         )
 }
