@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
+import com.example.aichat.ui.theme.NightMid
 
 /**
  * Glass panel for bubbles, cards, the input bar and the model popover.
@@ -33,10 +34,11 @@ fun GlassSurface(
     onClick: (() -> Unit)? = null,
     contentAlignment: Alignment = Alignment.TopStart,
     shape: Shape = RoundedCornerShape(20.dp),
+    fill: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = LocalGlassDark.current
-    val fill = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
+    val surface = fill ?: if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
     val highlight = Brush.verticalGradient(
         listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent)
     )
@@ -52,7 +54,7 @@ fun GlassSurface(
                     spotColor = Color(0x661E1B4B)
                 )
                 .clip(shape)
-                .background(fill)
+                .background(surface)
                 .drawBehind { drawRect(highlight) }
                 .border(1.dp, glassEdgeBrush(dark), shape),
             contentAlignment = contentAlignment,
@@ -74,3 +76,11 @@ fun glassEdgeBrush(dark: Boolean): Brush =
     } else {
         SolidColor(Color.White.copy(alpha = 0.9f))
     }
+
+/**
+ * Dense matte fill for the bottom plates (chip and input): opaque enough that message text
+ * scrolled underneath does not show through. Theme-aware: dark uses the night backdrop tone,
+ * light uses white.
+ */
+fun denseGlassFill(dark: Boolean): Color =
+    if (dark) NightMid.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f)
