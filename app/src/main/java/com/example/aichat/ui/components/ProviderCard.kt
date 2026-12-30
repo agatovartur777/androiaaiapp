@@ -72,7 +72,7 @@ fun ProviderCard(
     val shape = RoundedCornerShape(20.dp)
     val edge = Brush.linearGradient(
         listOf(
-            Color(0xFF0D9488).copy(alpha = glow),
+            Color(0xFF14B8A6).copy(alpha = glow),
             Color(0xFF2563EB).copy(alpha = glow)
         )
     )
