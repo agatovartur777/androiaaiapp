@@ -304,6 +304,8 @@ fun ChatScreen(
                         )
                     }
                 ) { padding ->
+                    // Height of the input panel (set by the panel Column below), so the fade sits right above it.
+                    var panelHeightPx by remember { mutableStateOf(0) }
                     // Layout: message list on top (weight), input panel at the bottom. They never overlap:
                     // the list ends where the panel starts, and the panel rises above the keyboard.
                     Column(
@@ -320,8 +322,6 @@ fun ChatScreen(
                                 EmptyState(Modifier.align(Alignment.Center))
                             }
 
-                            // Height of the input panel, so the fade can sit right above it.
-                            var panelHeightPx by remember { mutableStateOf(0) }
                             val listItems = remember(state.messages) { state.messages.asReversed() }
                             LazyColumn(
                                 state = listState,
