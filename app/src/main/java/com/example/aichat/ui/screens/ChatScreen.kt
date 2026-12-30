@@ -1,7 +1,5 @@
 package com.example.aichat.ui.screens
 
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -142,6 +139,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -243,9 +242,6 @@ fun ChatScreen(
     val listLayer = rememberGraphicsLayer()
     val headerBlurLayer = rememberGraphicsLayer()
     val headerBlurThrottle = remember { BlurThrottle() }
-    val chatLayer = rememberGraphicsLayer()
-    val drawerBlurLayer = rememberGraphicsLayer()
-    var chatSize by remember { mutableStateOf(IntSize.Zero) }
 
     LiquidGlassBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -263,18 +259,7 @@ fun ChatScreen(
                 label = "chatShift"
             )
 
-            // The chat is recorded into a layer (source of the drawer backdrop). Drawn sharp; no blur here.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .onSizeChanged { chatSize = it }
-                    .drawWithContent {
-                        chatLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
-                            this@drawWithContent.drawContent()
-                        }
-                        drawLayer(chatLayer)
-                    }
-            ) {
+            Box(Modifier.fillMaxSize()) {
                 Scaffold(
                     containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -348,21 +333,39 @@ fun ChatScreen(
                                     .align(Alignment.TopCenter)
                                     .fillMaxWidth()
                                     .onSizeChanged { headerHeightPx = it.height }
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                     .drawWithContent {
+                                        val w = size.width.roundToInt()
+                                        val h = size.height.roundToInt()
+                                        val fadePx = minOf(HEADER_FADE_DP.dp.toPx(), size.height * 0.6f)
                                         if (HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                             try {
                                                 headerBlurLayer.renderEffect = BlurEffect(radiusX = BLUR_PX, radiusY = BLUR_PX)
                                                 if (headerBlurThrottle.due(SystemClock.uptimeMillis())) {
-                                                    headerBlurLayer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
-                                                        drawLayer(listLayer)
-                                                    }
+                                                    // Recorded taller than the bar: the blur gets real pixels at the bottom edge, so it is not weaker there.
+                                                    headerBlurLayer.record(IntSize(w, h + BLUR_EXTRA_PX)) { drawLayer(listLayer) }
                                                 }
-                                                drawLayer(headerBlurLayer)
+                                                clipRect(0f, 0f, size.width, size.height) { drawLayer(headerBlurLayer) }
                                             } catch (e: Exception) {
                                                 // Fallback: the translucent plate only.
                                             }
                                         }
                                         drawRect(headerPlate)
+                                        // Soft edge: blur and plate fade to nothing over the bottom fadePx (the mask applies to what is drawn above only).
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Black,
+                                                    Color.Black.copy(alpha = 0.6f),
+                                                    Color.Black.copy(alpha = 0.25f),
+                                                    Color.Transparent
+                                                ),
+                                                startY = size.height - fadePx,
+                                                endY = size.height
+                                            ),
+                                            blendMode = BlendMode.DstIn
+                                        )
+                                        // Bar content is drawn last, after the mask: sharp.
                                         drawContent()
                                     }
                             ) {
@@ -539,10 +542,6 @@ fun ChatScreen(
                     drawerOpen = false
                     onOpenSettings()
                 },
-                backdrop = chatLayer,
-                backdropBlur = drawerBlurLayer,
-                backdropSize = chatSize,
-                dragOffset = slide - drawerWidth,
                 modifier = Modifier
                     .width(drawerWidth)
                     .fillMaxHeight()
@@ -562,10 +561,6 @@ private fun HistoryDrawer(
     onDelete: (Chat) -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
-    backdrop: GraphicsLayer,
-    backdropBlur: GraphicsLayer,
-    backdropSize: IntSize,
-    dragOffset: Dp,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalGlassContent.current
@@ -577,17 +572,11 @@ private fun HistoryDrawer(
     val corner = rememberScreenCornerRadius()
     val drawerShape = RoundedCornerShape(topStart = corner, topEnd = corner, bottomEnd = corner, bottomStart = corner)
     val base = backdropBase()
-    // API 31+: the chat behind is blurred, so the glass stays light. Below API 31: denser fallback fill.
-    val blurOn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val fill = if (blurOn) {
-        if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
-    } else {
-        base.copy(alpha = if (dark) 0.70f else 0.82f)
-    }
+    // Frosted panel WITHOUT RenderEffect/GraphicsLayer: a dense translucent theme fill, a soft top highlight and a
+    // light sheen on the right edge. Nothing is blurred under the drawer; its content is sharp.
+    val fill = base.copy(alpha = if (dark) 0.90f else 0.88f)
     val highlight = Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent))
-    val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
-    val fillGlass = if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
-    val fillDense = base.copy(alpha = if (dark) 0.70f else 0.82f)
+    val sheen = if (dark) 0.10f else 0.25f
     Box(
         modifier
             .statusBarsPadding()
@@ -599,24 +588,15 @@ private fun HistoryDrawer(
             .fillMaxSize()
             .clip(drawerShape)
             .drawWithContent {
-                // Blur of what is UNDER the panel only: a blurred chat snapshot, clipped to this card's shape.
-                // It is drawn before the glass fill, so the panel and everything in it stay sharp.
-                // Card origin on screen: x = slide offset + 10 dp, y = status bar + 8 dp.
-                var drawn = false
-                val left = dragOffset.toPx() + 10.dp.toPx()
-                val top = statusTop + 8.dp.toPx()
-                if (blurOn && DRAWER_BLUR_ON && backdropSize.width > 0 && dragOffset.toPx() > -(size.width + 10.dp.toPx())) {
-                    try {
-                        backdropBlur.renderEffect = BlurEffect(radiusX = DRAWER_BLUR_PX, radiusY = DRAWER_BLUR_PX)
-                        backdropBlur.record(backdropSize) { drawLayer(backdrop) }
-                        withTransform({ translate(left = -left, top = -top) }) { drawLayer(backdropBlur) }
-                        drawn = true
-                    } catch (e: Exception) {
-                        // Fallback: the dense fill below.
-                    }
-                }
-                drawRect(if (drawn) fillGlass else fillDense)
+                drawRect(fill)
                 drawRect(highlight)
+                drawRect(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = sheen)),
+                        startX = size.width - 24.dp.toPx(),
+                        endX = size.width
+                    )
+                )
                 drawContent()
             }
             .border(1.dp, glassEdgeBrush(dark), drawerShape)
@@ -950,9 +930,13 @@ private fun LazyItemScope.MessageRow(
 }
 
 private const val BLUR_PX = 16f
+/** Height of the soft fade at the bottom edge of the header bar. */
+private const val HEADER_FADE_DP = 40f
+/** Extra rows recorded under the bar so the blur has real pixels at its bottom edge. */
+private const val BLUR_EXTRA_PX = 48
 
 /** Lets a blur layer be re-recorded at most once per [intervalMs]; in between the last recording is drawn. */
-private class BlurThrottle(private val intervalMs: Long = 100L) {
+private class BlurThrottle(private val intervalMs: Long = 45L) {
     private var lastMs = 0L
     fun due(nowMs: Long): Boolean {
         if (lastMs != 0L && nowMs - lastMs < intervalMs) return false
@@ -979,8 +963,5 @@ private fun rememberScreenCornerRadius(): Dp {
     }
 }
 
-private const val DRAWER_BLUR_PX = 20f
-/** Off-switch for the drawer backdrop blur (the same mechanism crashed in an earlier build). */
-private const val DRAWER_BLUR_ON = true
 private const val HEADER_BLUR_ON = true
 
