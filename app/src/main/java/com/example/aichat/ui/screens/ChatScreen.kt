@@ -448,8 +448,8 @@ private fun HistoryDrawer(
     val dark = LocalGlassDark.current
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(chats, query) { groupChats(chats, query) }
-    // Flush to the left screen edge: no left corners; right corners 24dp.
-    val drawerShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 24.dp, bottomEnd = 24.dp)
+    // Flush to the left screen edge: no left corners; right corners 28dp (R). Fill, border and content share this shape.
+    val drawerShape = RoundedCornerShape(topStart = 0.dp, bottomStart = 0.dp, topEnd = 28.dp, bottomEnd = 28.dp)
 
     Column(
         modifier
@@ -695,15 +695,16 @@ private fun ChatInputBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(50),
         fill = denseGlassFill(LocalGlassDark.current)
     ) {
         Row(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
-            val fieldShape = RoundedCornerShape(20.dp)
+            val fieldShape = RoundedCornerShape(50)
             TextField(
                 value = text,
                 onValueChange = onTextChange,
