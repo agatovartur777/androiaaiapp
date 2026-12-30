@@ -51,8 +51,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.flow.sample
 
-private val OrbPink = Color(0xFFF472B6)
-private val OrbViolet = Color(0xFF0D9488)
+private val OrbPink = Color(0xFF5EEAD4)
+private val OrbViolet = Color(0xFF14B8A6)
 private val OrbCyan = Color(0xFF2563EB)
 
 /**
