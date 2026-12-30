@@ -105,7 +105,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.withFrameNanos
@@ -125,6 +127,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.data.model.Chat
@@ -249,6 +253,18 @@ fun ChatScreen(
     var blurTick by remember { mutableStateOf(0) }
     // Last recorded revision and size (-1 = never). Read/written only in the list draw.
     val lastBlurState = remember { IntArray(3) { -1 } }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
+                // Force a re-record at the next list draw (bypasses the revision check) and redraw the blur users.
+                lastBlurState[0] = -1
+                blurTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val blurPathOn = HEADER_BLUR_ON && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val glassDark = LocalGlassDark.current
     val headerExtendDp = HEADER_BLUR_EXTEND_DP.dp
@@ -305,7 +321,7 @@ fun ChatScreen(
             LaunchedEffect(blurPathOn) {
                 if (!blurPathOn) return@LaunchedEffect
                 // Target state, not the animated position: a spring overshoot used to flip the blur on and off.
-                snapshotFlow { blurTick > 0 && !drawerOpen }
+                snapshotFlow { !drawerOpen }
                     .distinctUntilChanged()
                     .collectLatest { on ->
                         blurFade.animateTo(
