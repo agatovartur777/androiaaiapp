@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,10 +24,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -110,7 +106,10 @@ import com.example.aichat.ui.components.LocalGlassContent
 import com.example.aichat.ui.components.LocalGlassDark
 import com.example.aichat.ui.components.MessageBubble
 import com.example.aichat.ui.components.ModelChip
+import com.example.aichat.ui.components.AppHaptics
 import com.example.aichat.ui.components.ModelPickerPopup
+import com.example.aichat.ui.components.PickerRow
+import com.example.aichat.ui.components.ProviderPickerPopup
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.State
 import com.example.aichat.ui.model.UiMessage
@@ -149,7 +148,7 @@ fun ChatScreen(
     val ui by uiPrefs.settings.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val haptic = LocalHapticFeedback.current
+    val appHaptics = remember(context) { AppHaptics(context) }
     val glassContent = glassContentForTheme()
     val scrimBase = backdropBase()
     var drawerOpen by remember { mutableStateOf(false) }
@@ -163,7 +162,7 @@ fun ChatScreen(
     val streaming = state.isStreaming
 
     val tap: () -> Unit = {
-        if (tapHapticsOn) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (tapHapticsOn) appHaptics.tap()
     }
 
     BackHandler(enabled = drawerOpen) { drawerOpen = false }
@@ -204,8 +203,8 @@ fun ChatScreen(
         if (!streaming || !typeHapticsOn) return@LaunchedEffect
         snapshotFlow { viewModel.displayedText.value.length }
             .distinctUntilChanged()
-            .sample(80L)
-            .collect { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+            .sample(50L)
+            .collect { appHaptics.typeTick() }
     }
 
     LiquidGlassBackground {
@@ -285,74 +284,23 @@ fun ChatScreen(
                                             showProviders = true
                                         }
                                     )
-                                    DropdownMenu(
-                                        expanded = showProviders,
-                                        onDismissRequest = { showProviders = false }
-                                    ) {
-                                        providers.forEach { provider ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(
-                                                            provider.name,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                            modifier = Modifier.weight(1f, fill = false)
-                                                        )
-                                                        if (provider.isActive && agent == null) {
-                                                            Spacer(Modifier.width(8.dp))
-                                                            Icon(
-                                                                Icons.Filled.Check,
-                                                                contentDescription = "Активный",
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                },
-                                                onClick = {
-                                                    tap()
-                                                    viewModel.activateProvider(provider.id)
-                                                    showProviders = false
-                                                }
-                                            )
-                                        }
-                                        if (agentList.isNotEmpty()) {
-                                            HorizontalDivider()
-                                            Text(
-                                                "Агенты",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = glassContent.copy(alpha = 0.6f),
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                            )
-                                            agentList.forEach { a ->
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                            Text(
-                                                                a.name,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                                modifier = Modifier.weight(1f, fill = false)
-                                                            )
-                                                            if (agent?.id == a.id) {
-                                                                Spacer(Modifier.width(8.dp))
-                                                                Icon(
-                                                                    Icons.Filled.Check,
-                                                                    contentDescription = "Активный агент",
-                                                                    modifier = Modifier.size(16.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                    },
-                                                    onClick = {
-                                                        tap()
-                                                        viewModel.activateAgent(a.id)
-                                                        showProviders = false
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
+                                    if (showProviders) ProviderPickerPopup(
+                                        providers = providers.map {
+                                            PickerRow(id = it.id, label = it.name, selected = it.isActive && agent == null)
+                                        },
+                                        agents = agentList.map {
+                                            PickerRow(id = it.id, label = it.name, selected = agent?.id == it.id)
+                                        },
+                                        onSelectProvider = { id ->
+                                            viewModel.activateProvider(id)
+                                            showProviders = false
+                                        },
+                                        onSelectAgent = { id ->
+                                            viewModel.activateAgent(id)
+                                            showProviders = false
+                                        },
+                                        onDismiss = { showProviders = false }
+                                    )
                                 }
                             }
                         )
