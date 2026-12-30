@@ -12,7 +12,9 @@ data class UiMessage(
     val isUser: Boolean,
     val content: String,
     val isStreaming: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    /** True when the user pressed Stop: the partial answer stays and «Продолжить» is offered. */
+    val stopped: Boolean = false
 )
 
 data class ChatUiState(
