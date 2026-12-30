@@ -8,6 +8,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.example.aichat.ui.theme.LightMid
@@ -42,55 +44,7 @@ fun LiquidGlassBackground(
         Box(
             modifier
                 .fillMaxSize()
-                .drawBehind {
-                    if (dark) {
-                        // Neon night: #06040F -> #0E0824 -> #161036 with violet/magenta top-right, cyan bottom-left.
-                        drawRect(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFF050A14), Color(0xFF07111F), Color(0xFF0C1B2E)),
-                                start = Offset(0f, size.height),
-                                end = Offset(size.width, 0f)
-                            )
-                        )
-                        drawRect(
-                            Brush.radialGradient(
-                                colors = listOf(Color(0x5514B8A6), Color(0x0014B8A6)),
-                                center = Offset(size.width * 0.85f, size.height * 0.05f),
-                                radius = size.maxDimension * 0.6f
-                            )
-                        )
-                        drawRect(
-                            Brush.radialGradient(
-                                colors = listOf(Color(0x403B82F6), Color(0x003B82F6)),
-                                center = Offset(size.width * 0.95f, size.height * 0.25f),
-                                radius = size.maxDimension * 0.4f
-                            )
-                        )
-                        drawRect(
-                            Brush.radialGradient(
-                                colors = listOf(Color(0x3814B8A6), Color(0x0014B8A6)),
-                                center = Offset(0f, size.height),
-                                radius = size.maxDimension * 0.55f
-                            )
-                        )
-                    } else {
-                        // Light: #F6F4FF -> #EAE8FF with a soft white glow at the top.
-                        drawRect(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFFF2F8FA), Color(0xFFE1EEF5)),
-                                start = Offset(0f, size.height),
-                                end = Offset(size.width, 0f)
-                            )
-                        )
-                        drawRect(
-                            Brush.radialGradient(
-                                colors = listOf(Color(0x66FFFFFF), Color(0x00FFFFFF)),
-                                center = Offset(size.width * 0.5f, 0f),
-                                radius = size.maxDimension * 0.6f
-                            )
-                        )
-                    }
-                }
+                .drawBehind { drawLiquidBackdrop(size, dark) }
         ) {
             content()
         }
@@ -112,3 +66,58 @@ fun glassContentForTheme(): Color =
 @Composable
 fun backdropBase(): Color =
     if (LocalIsDarkTheme.current) NightMid else LightMid
+
+/**
+ * Paints the app backdrop into [area] (drawn at the origin of the current draw scope).
+ * Used by [LiquidGlassBackground] and by the chat header blur copy, so the blurred copy is opaque
+ * and sharp content under the header does not show through it.
+ */
+fun DrawScope.drawLiquidBackdrop(area: Size, dark: Boolean) {
+        if (dark) {
+            // Neon night: #06040F -> #0E0824 -> #161036 with violet/magenta top-right, cyan bottom-left.
+            drawRect(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF050A14), Color(0xFF07111F), Color(0xFF0C1B2E)),
+                    start = Offset(0f, area.height),
+                    end = Offset(area.width, 0f)
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x5514B8A6), Color(0x0014B8A6)),
+                    center = Offset(area.width * 0.85f, area.height * 0.05f),
+                    radius = area.maxDimension * 0.6f
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x403B82F6), Color(0x003B82F6)),
+                    center = Offset(area.width * 0.95f, area.height * 0.25f),
+                    radius = area.maxDimension * 0.4f
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x3814B8A6), Color(0x0014B8A6)),
+                    center = Offset(0f, area.height),
+                    radius = area.maxDimension * 0.55f
+                )
+            )
+        } else {
+            // Light: #F6F4FF -> #EAE8FF with a soft white glow at the top.
+            drawRect(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFFF2F8FA), Color(0xFFE1EEF5)),
+                    start = Offset(0f, area.height),
+                    end = Offset(area.width, 0f)
+                )
+            )
+            drawRect(
+                Brush.radialGradient(
+                    colors = listOf(Color(0x66FFFFFF), Color(0x00FFFFFF)),
+                    center = Offset(area.width * 0.5f, 0f),
+                    radius = area.maxDimension * 0.6f
+                )
+            )
+        }
+}
