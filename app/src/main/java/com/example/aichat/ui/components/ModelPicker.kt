@@ -77,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.saveable.rememberSaveable
 
 /**
  * Compact model button for the chat: shows the active profile's model, trimmed with an ellipsis.
