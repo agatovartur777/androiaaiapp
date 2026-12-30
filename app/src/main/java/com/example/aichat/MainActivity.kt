@@ -15,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.example.aichat.data.settings.textScale
+import com.example.aichat.ui.components.AppHaptics
+import com.example.aichat.ui.components.LocalTapHaptic
 import com.example.aichat.ui.screens.AgentEditorScreen
 import com.example.aichat.ui.screens.AgentsScreen
 import com.example.aichat.ui.screens.ChatScreen
@@ -50,8 +52,16 @@ private fun AppRoot() {
     // Empty string = a new agent; otherwise the id of the agent being edited.
     var editingAgentId by rememberSaveable { mutableStateOf("") }
 
+    // Tap vibration for every springClickable; respects the «Вибрация при нажатиях» switch.
+    val haptics = remember(context) { AppHaptics(context) }
+    val tapHapticsOn = ui.tapHaptics
+    val tapHaptic: () -> Unit = remember(haptics, tapHapticsOn) { { if (tapHapticsOn) haptics.tap() } }
+
     AiChatTheme(darkTheme = darkTheme) {
-        CompositionLocalProvider(LocalChatTextScale provides ui.textScale()) {
+        CompositionLocalProvider(
+            LocalChatTextScale provides ui.textScale(),
+            LocalTapHaptic provides tapHaptic
+        ) {
             when (screen) {
                 Screen.Chat -> ChatScreen(onOpenSettings = { screen = Screen.Settings })
                 Screen.Settings -> SettingsScreen(
