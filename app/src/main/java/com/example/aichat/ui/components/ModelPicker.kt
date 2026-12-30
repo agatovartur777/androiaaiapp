@@ -202,13 +202,13 @@ fun ModelPickerPopup(
     ) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = fadeIn(tween(160)) + scaleIn(
+            enter = fadeIn(tween(200)) + scaleIn(
                 animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
-                initialScale = 0.9f,
+                initialScale = 0.95f,
                 transformOrigin = TransformOrigin(0f, 1f)
             ),
-            exit = fadeOut(tween(120)) + scaleOut(
-                targetScale = 0.9f,
+            exit = fadeOut(tween(160)) + scaleOut(
+                targetScale = 0.95f,
                 transformOrigin = TransformOrigin(0f, 1f)
             )
         ) {
@@ -415,13 +415,13 @@ fun ProviderPickerPopup(
     ) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = fadeIn(tween(160)) + scaleIn(
+            enter = fadeIn(tween(200)) + scaleIn(
                 animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
-                initialScale = 0.9f,
+                initialScale = 0.95f,
                 transformOrigin = TransformOrigin(1f, 0f)
             ),
-            exit = fadeOut(tween(120)) + scaleOut(
-                targetScale = 0.9f,
+            exit = fadeOut(tween(160)) + scaleOut(
+                targetScale = 0.95f,
                 transformOrigin = TransformOrigin(1f, 0f)
             )
         ) {
