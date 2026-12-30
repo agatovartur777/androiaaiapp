@@ -56,9 +56,7 @@ import com.example.aichat.data.settings.ApiProvider
 import com.example.aichat.ui.components.AvatarSheet
 import com.example.aichat.ui.components.LocalGlassContent
 import com.example.aichat.ui.components.LocalGlassDark
-import com.example.aichat.ui.components.backdropBase
 import com.example.aichat.ui.components.deleteAvatarFile
-import com.example.aichat.ui.components.glassEdgeBrush
 import com.example.aichat.ui.components.rememberAvatarBitmap
 import com.example.aichat.ui.components.rememberAvatarPicker
 
@@ -276,29 +274,22 @@ fun ProviderEditorScreen(
 /** Glass card for a group of fields: 20dp corners, translucent fill, thin edge, title on top. */
 @Composable
 private fun FormSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    val dark = LocalGlassDark.current
+    // Same glass section as the agent editor: translucent glass fill, 1 dp glass rim, 20 dp corners.
     val glass = LocalGlassContent.current
-    val base = backdropBase()
     val shape = RoundedCornerShape(20.dp)
     Column(
-        modifier = Modifier
+        Modifier
             .fillMaxWidth()
-            .shadow(
-                12.dp,
-                shape,
-                ambientColor = Color(0x59115E59),
-                spotColor = Color(0x66042F2E)
-            )
             .clip(shape)
-            .background(base.copy(alpha = if (dark) 0.85f else 0.9f))
-            .border(1.dp, glassEdgeBrush(dark), shape)
+            .background(glass.copy(alpha = 0.08f))
+            .border(1.dp, glass.copy(alpha = 0.14f), shape)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
             title,
-            style = MaterialTheme.typography.labelLarge,
-            color = glass.copy(alpha = 0.8f)
+            style = MaterialTheme.typography.titleSmall,
+            color = glass.copy(alpha = 0.85f)
         )
         content()
     }
