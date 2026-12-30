@@ -317,6 +317,8 @@ fun ChatScreen(
                                         displayed = if (message.isStreaming) viewModel.displayedText else null,
                                         showRetry = !state.isStreaming && message.id == state.messages.lastOrNull()?.id,
                                         onRetry = viewModel::retry,
+                                        showContinue = !state.isStreaming && message.stopped && message.id == state.messages.lastOrNull()?.id,
+                                        onContinue = viewModel::continueReply,
                                         menuOpen = openMenuId == message.id,
                                         onToggleMenu = { openMenuId = if (openMenuId == message.id) null else message.id },
                                         onCloseMenu = { if (openMenuId == message.id) openMenuId = null }
@@ -771,6 +773,8 @@ private fun LazyItemScope.MessageRow(
     displayed: State<String>?,
     showRetry: Boolean,
     onRetry: () -> Unit,
+    showContinue: Boolean = false,
+    onContinue: () -> Unit = {},
     menuOpen: Boolean,
     onToggleMenu: () -> Unit,
     onCloseMenu: () -> Unit
@@ -787,6 +791,8 @@ private fun LazyItemScope.MessageRow(
                 displayed = displayed,
                 showRetry = showRetry,
                 onRetry = onRetry,
+                showContinue = showContinue,
+                onContinue = onContinue,
                 menuOpen = menuOpen,
                 onToggleMenu = onToggleMenu,
                 onCloseMenu = onCloseMenu
