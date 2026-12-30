@@ -158,7 +158,6 @@ fun ChatScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val appHaptics = remember(context) { AppHaptics(context) }
     val glassContent = glassContentForTheme()
-    val scrimBase = backdropBase()
     var drawerOpen by remember { mutableStateOf(false) }
     var showModels by remember { mutableStateOf(false) }
     // Id of the message whose «Копировать» plate is open (at most one).
@@ -306,19 +305,9 @@ fun ChatScreen(
                     var panelHeightPx by remember { mutableStateOf(0) }
                     val panelDp = with(LocalDensity.current) { panelHeightPx.toDp() }
                     // Rest position of the list: above the input panel and the 40 dp mask zone.
-                    val listBottomPad = if (panelHeightPx > 0) panelDp + 52.dp else 120.dp
-                    // Fade is shown only while the list overflows; the panel's top uses the same alpha,
-                    // so the fade joins the panel without an edge.
-                    val overflowing by remember {
-                        derivedStateOf { listState.canScrollBackward || listState.canScrollForward }
-                    }
-                    val scrimAlpha by animateFloatAsState(
-                        targetValue = if (overflowing) 1f else 0f,
-                        animationSpec = tween(200),
-                        label = "scrimFade"
-                    )
+                    val listBottomPad = if (panelHeightPx > 0) panelDp + 16.dp else 120.dp
                     // Layout: the message list fills the area; the input panel overlays its bottom edge.
-                    // Messages scroll under the panel and dissolve into the mask above it.
+                    // The panel is transparent: only the chip and the input plate draw (with shadows).
                     Box(
                         Modifier
                             .padding(padding)
@@ -353,25 +342,6 @@ fun ChatScreen(
                                 }
                             }
 
-                            // Mask at the bottom edge of the message area, right above the opaque input panel.
-                            // Text dissolves into the theme background (alpha 0 -> 1) before it reaches the panel.
-                            // Shown only while the list overflows (animated); with a short list nothing is under it.
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .offset { IntOffset(0, -panelHeightPx) }
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .graphicsLayer { alpha = scrimAlpha }
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0f to scrimBase.copy(alpha = 0f),
-                                            0.5f to scrimBase.copy(alpha = 0.55f),
-                                            1f to scrimBase.copy(alpha = 1f)
-                                        )
-                                    )
-                            )
-
                             SnackbarHost(
                                 hostState = snackbarHostState,
                                 modifier = Modifier
@@ -385,7 +355,6 @@ fun ChatScreen(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .onSizeChanged { panelHeightPx = it.height }
-                                .background(scrimBase)
                                 .navigationBarsPadding()
                                 .imePadding()
                                 .padding(bottom = 8.dp)
