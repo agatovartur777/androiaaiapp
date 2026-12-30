@@ -162,6 +162,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import com.example.aichat.ui.components.springClickable
 import androidx.compose.ui.platform.LocalDensity
 
