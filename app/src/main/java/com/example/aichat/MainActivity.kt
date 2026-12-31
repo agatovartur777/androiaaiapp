@@ -1,15 +1,18 @@
 package com.example.aichat
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +56,25 @@ private fun AppRoot() {
         "dark" -> true
         "light" -> false
         else -> isSystemInDarkTheme()
+    }
+    // The system bars follow the APP theme (setting), not the system theme. A plain enableEdgeToEdge() picks the
+    // status and navigation icons and the translucent dark scrim from the system theme, which drew a dark band
+    // above the header and under the input when the app is light on a dark system. Transparent scrims here.
+    val activity = context as? ComponentActivity
+    DisposableEffect(darkTheme, activity) {
+        activity?.enableEdgeToEdge(
+            statusBarStyle = if (darkTheme) {
+                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            },
+            navigationBarStyle = if (darkTheme) {
+                SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            }
+        )
+        onDispose { }
     }
     var screen by rememberSaveable { mutableStateOf(Screen.Chat) }
     // Empty string = a new agent; otherwise the id of the agent being edited.
