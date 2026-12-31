@@ -156,6 +156,7 @@ import com.example.aichat.ui.components.LocalGlassContent
 import com.example.aichat.ui.components.LocalGlassDark
 import com.example.aichat.ui.components.MessageBubble
 import com.example.aichat.ui.components.ModelChip
+import androidx.compose.ui.text.font.FontWeight
 import com.example.aichat.ui.components.ModelPickerPopup
 import com.example.aichat.ui.components.PickerRow
 import com.example.aichat.ui.components.ProviderPickerPopup
@@ -176,9 +177,48 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Shown instead of the model chip while no API profile exists. A tap opens the add-API editor (Settings).
+ * Same glass look as the model chip; the size is compact.
+ */
+@Composable
+private fun NoApiPlate(dense: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val dark = LocalGlassDark.current
+    val text = LocalGlassContent.current
+    val shape = RoundedCornerShape(50)
+    val fill = if (dense) {
+        denseGlassFill(dark)
+    } else if (dark) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        Color.White.copy(alpha = 0.6f)
+    }
+    val edge = if (dark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.9f)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, edge, shape)
+            .springClickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = if (dense) 6.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null, tint = text, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "Добавить API",
+            color = text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 fun ChatScreen(
     onOpenSettings: () -> Unit,
+    onAddApi: () -> Unit = {},
     viewModel: ChatViewModel = viewModel()
 ) {
     val state by viewModel.state
@@ -544,7 +584,12 @@ fun ChatScreen(
                                 }
                             },
                             actions = {
-                                Box(Modifier.padding(end = 12.dp)) {
+                                if (agent == null && providers.isEmpty()) {
+                                    NoApiPlate(dense = false, modifier = Modifier.padding(end = 12.dp)) {
+                                        tap()
+                                        onAddApi()
+                                    }
+                                } else Box(Modifier.padding(end = 12.dp)) {
                                     ModelChip(
                                         modelName = agent?.name ?: picker.providerName,
                                         avatarPath = if (agent == null) providers.firstOrNull { it.isActive }?.avatarPath else agent?.avatarPath,
@@ -596,7 +641,12 @@ fun ChatScreen(
                             Row(
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
                             ) {
-                                Box {
+                                if (agent == null && providers.isEmpty()) {
+                                    NoApiPlate(dense = true) {
+                                        tap()
+                                        onAddApi()
+                                    }
+                                } else Box {
                                     ModelChip(
                                         dense = true,
                                         modelName = if (agent != null) "Agent" else picker.selectedModel,
