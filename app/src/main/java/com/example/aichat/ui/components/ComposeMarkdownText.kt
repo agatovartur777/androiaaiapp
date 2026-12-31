@@ -1,7 +1,9 @@
 package com.example.aichat.ui.components
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,31 +15,44 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
  * Compose Markdown renderer for a FINISHED assistant reply (headings, paragraphs, bold/italic/strike,
@@ -161,33 +176,17 @@ private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
             color = color
         )
 
-        is MdBlock.Code -> Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .padding(12.dp)
-        ) {
-            // Code keeps its lines and scrolls sideways instead of wrapping.
-            Text(
-                text = block.code,
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                style = style.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = style.fontSize * 0.9f,
-                    lineHeight = TextUnit.Unspecified
-                ),
-                color = color
-            )
-        }
+        is MdBlock.Code -> CodeWindow(block.code, style, color, dark)
 
         is MdBlock.Table -> {
             val border = color.copy(alpha = 0.20f)
             // Wide tables scroll sideways inside the bubble (the bubble clips them). Columns keep their width.
             Column(
                 Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(WindowShape)
+                    .background(windowFill(dark))
                     .horizontalScroll(rememberScrollState())
-                    .border(1.dp, border, RoundedCornerShape(12.dp))
+                    .border(1.dp, border, WindowShape)
             ) {
                 TableRowView(block.header, true, style, color, linkColor, codeBg, border)
                 block.rows.forEach { row ->
@@ -231,6 +230,69 @@ private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(color.copy(alpha = 0.20f))
+        )
+    }
+}
+
+/** Code and table windows: the same 18 dp radius as the message plate, a slightly stronger tint than the bubble. */
+private val WindowShape = RoundedCornerShape(18.dp)
+
+private fun windowFill(dark: Boolean): Color =
+    if (dark) Color.Black.copy(alpha = 0.22f) else Color(0xFF102A3C).copy(alpha = 0.06f)
+
+/**
+ * Code window: monospace, scrolls sideways (no wrapping). A small copy button sits in the top-right corner,
+ * icon only; it copies THIS block's code and shows a check mark for about 1.5 s. The button consumes its tap,
+ * so the bubble's copy-whole-message gesture does not fire.
+ */
+@Composable
+private fun CodeWindow(code: String, style: TextStyle, color: Color, dark: Boolean) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1500)
+            copied = false
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(WindowShape)
+            .background(windowFill(dark))
+            .padding(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        clipboard.setText(AnnotatedString(code))
+                        copied = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Crossfade(targetState = copied, label = "copyIcon") { done ->
+                    Icon(
+                        imageVector = if (done) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                        contentDescription = if (done) "Скопировано" else "Копировать код",
+                        tint = color.copy(alpha = 0.75f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+        // Code keeps its lines and scrolls sideways instead of wrapping.
+        Text(
+            text = code,
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            style = style.copy(
+                fontFamily = FontFamily.Monospace,
+                fontSize = style.fontSize * 0.9f,
+                lineHeight = TextUnit.Unspecified
+            ),
+            color = color
         )
     }
 }
