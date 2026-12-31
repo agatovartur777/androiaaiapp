@@ -448,13 +448,13 @@ private fun PreferencesCard(
 }
 
 @Composable
-private fun SettingLabel(text: String) {
+internal fun SettingLabel(text: String) {
     val glass = LocalGlassContent.current
     Text(text, style = MaterialTheme.typography.bodySmall, color = glass.copy(alpha = 0.7f))
 }
 
 @Composable
-private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+internal fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     val glass = LocalGlassContent.current
     val density = LocalDensity.current
     val padPx = with(density) { 4.dp.toPx() }
@@ -574,7 +574,7 @@ private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onS
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val glass = LocalGlassContent.current
     Row(
         Modifier.fillMaxWidth(),
