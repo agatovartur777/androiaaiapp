@@ -363,7 +363,11 @@ private fun PageKeys() {
     val context = LocalContext.current
     FillColumn {
         SectionTitle("Бесплатные ключи")
-        BodyText("Скопируйте ключ и вставьте его в настройках AI Room")
+        BodyText(
+            "Скопируйте ключ на сайте сервиса и вставьте его в настройках AI Room. " +
+                "Ключ хранится только на устройстве — можно менять сервис в любой момент.",
+            Modifier.heightIn(min = DESC_MIN_H)
+        )
         ServiceListCard { service ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -378,6 +382,9 @@ private fun PageKeys() {
     }
 }
 
+/** Minimum height of the description under the title on slides 3 and 4 (3 lines x 22 sp), so both cards match. */
+private val DESC_MIN_H = 66.dp
+
 /** Slide 4: what a Base URL is, and the address list. Name + «Скопировать» on one line, the full URL below it. */
 @Composable
 private fun PageBaseUrl() {
@@ -387,7 +394,8 @@ private fun PageBaseUrl() {
         SectionTitle("Что такое Base URL?")
         BodyText(
             "Base URL — это адрес сервера выбранного ИИ-сервиса. У каждого сервиса он свой. " +
-                "Вставляете адрес в поле Base URL, ключ — в поле API-ключ, и всё готово."
+                "Вставляете адрес в поле Base URL, ключ — в поле API-ключ, и всё готово.",
+            Modifier.heightIn(min = DESC_MIN_H)
         )
         ServiceListCard { service ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -596,7 +604,7 @@ private fun ChatMockup() {
                         .background(accent)
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Text("привет, что умеешь? (в десяти словах)", fontSize = 12.sp, color = Color(0xFF07111F))
+                    Text("привет, что умеешь?", fontSize = 12.sp, color = Color(0xFF07111F))
                 }
             }
             // Assistant bubble, left: dark translucent glass, small corner bottom-left.
@@ -611,7 +619,7 @@ private fun ChatMockup() {
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        "Отвечаю, помогаю писать, учу, перевожу, генерирую идеи, анализирую, решаю задачи.",
+                        "Отвечаю, помогаю писать, учу, перевожу, генерирую идеи, анализирую, с чего начнём?",
                         fontSize = 12.sp,
                         color = if (dark) Color(0xFFE6F4F1) else Color(0xFFF2F8FA)
                     )
@@ -658,9 +666,10 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun BodyText(text: String) {
+private fun BodyText(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
+        modifier = modifier,
         fontSize = 15.sp,
         lineHeight = 22.sp,
         textAlign = TextAlign.Center,
