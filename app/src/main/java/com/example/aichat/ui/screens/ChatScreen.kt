@@ -980,7 +980,7 @@ private fun ChatInputBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
-            // Height follows the text smoothly (up to 4 lines, then the field scrolls inside).
+            // Height follows the text smoothly (1 to 2 lines, then the field scrolls inside).
             .animateContentSize()
             .then(blurModifier),
         shape = RoundedCornerShape(50),
@@ -1021,7 +1021,8 @@ private fun ChatInputBar(
                     focusedTextColor = glassContent,
                     unfocusedTextColor = glassContent
                 ),
-                maxLines = 4
+                minLines = 1,
+                maxLines = 2
             )
 
             Spacer(Modifier.width(4.dp))
