@@ -102,6 +102,9 @@ private class EditorRequest(val provider: ApiProvider, val isNew: Boolean)
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAgents: () -> Unit,
+    // Entry from the onboarding: opens the same «Добавить API» editor once, then reports back.
+    autoOpenAddApi: Boolean = false,
+    onAutoOpenAddApiHandled: () -> Unit = {},
     viewModel: SettingsViewModel = viewModel()
 ) {
     val providers by viewModel.providers.collectAsStateWithLifecycle()
@@ -109,6 +112,13 @@ fun SettingsScreen(
     var editor by remember { mutableStateOf<EditorRequest?>(null) }
     // Drives the open/close animation; `editor` keeps the content alive while it plays out.
     var editorVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(autoOpenAddApi) {
+        if (autoOpenAddApi) {
+            editor = EditorRequest(provider = ApiProvider(name = "Новый API", baseUrl = "https://"), isNew = true)
+            editorVisible = true
+            onAutoOpenAddApiHandled()
+        }
+    }
     val context = LocalContext.current
     var showLog by remember { mutableStateOf(false) }
     var crashReport by remember { mutableStateOf(CrashLog.read(context)) }
