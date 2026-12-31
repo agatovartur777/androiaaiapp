@@ -17,6 +17,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -71,6 +72,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -297,8 +302,30 @@ private fun HeroScene(
     val glowBrush = remember { Brush.radialGradient(listOf(Color(0x5514B8A6), Color.Transparent)) }
     val haloBrush = remember { Brush.radialGradient(listOf(Color(0x9914B8A6), Color.Transparent)) }
     val sphereBrush = remember { Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))) }
+    val lines = rememberHeroLines()
     Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(240.dp).background(glowBrush, CircleShape))
+        // Lines and spheres share one rotating group, so they always turn together.
+        Box(
+            Modifier.size(240.dp).graphicsLayer { rotationZ = group.value },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.size(240.dp)) {
+                for (i in 0 until SPHERE_COUNT) {
+                    val a = level[i].value.coerceIn(0f, 1f)
+                    drawPath(lines.paths[i], color = Color.White, alpha = 0.06f + 0.10f * a, style = lines.glow)
+                    drawPath(lines.paths[i], color = Color.White, alpha = 0.35f + 0.5f * a, style = lines.thin)
+                }
+            }
+            for (i in 0 until SPHERE_COUNT) {
+                // Sphere i starts at -90° + 60°·i (i = 0 at the top, then clockwise).
+                val angle = Math.toRadians(-90.0 + 60.0 * i)
+                val cx = (SPHERE_RING_R.value * cos(angle)).dp
+                val cy = (SPHERE_RING_R.value * sin(angle)).dp
+                HeroSphere(SPHERE_LABELS[i], cx, cy, level[i], labelAlpha[i], group, haloBrush, sphereBrush)
+            }
+        }
+        // Centre node on top: the connecting lines start from under it.
         Image(
             painter = painterResource(R.drawable.ic_hub_center),
             contentDescription = null,
@@ -310,18 +337,44 @@ private fun HeroScene(
                     scaleY = p
                 }
         )
-        Box(
-            Modifier.size(240.dp).graphicsLayer { rotationZ = group.value },
-            contentAlignment = Alignment.Center
-        ) {
-            for (i in 0 until SPHERE_COUNT) {
-                // Sphere i starts at -90° + 60°·i (i = 0 at the top, then clockwise).
-                val angle = Math.toRadians(-90.0 + 60.0 * i)
-                val cx = (SPHERE_RING_R.value * cos(angle)).dp
-                val cy = (SPHERE_RING_R.value * sin(angle)).dp
-                HeroSphere(SPHERE_LABELS[i], cx, cy, level[i], labelAlpha[i], group, haloBrush, sphereBrush)
-            }
+    }
+}
+
+/** Geometry and strokes of the connecting lines, built once per density (not in onDraw). */
+private class HeroLines(val paths: List<Path>, val thin: Stroke, val glow: Stroke)
+
+@Composable
+private fun rememberHeroLines(): HeroLines {
+    val density = LocalDensity.current
+    return remember(density) {
+        with(density) {
+            HeroLines(
+                paths = buildHeroPaths(SPHERE_RING_R.toPx(), 120.dp.toPx(), 9.dp.toPx()),
+                thin = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
+                glow = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+            )
         }
+    }
+}
+
+/**
+ * One S-shaped (wavy) curve per sphere: from the centre (c, c) to the sphere centre on the ring of radius r.
+ * Two cubic control points sit on opposite sides of the straight line, so the curve reads as a soft S.
+ * The end is under the sphere, so there is no visible gap when the active sphere grows.
+ */
+private fun buildHeroPaths(r: Float, c: Float, amp: Float): List<Path> = List(SPHERE_COUNT) { i ->
+    val a = Math.toRadians(-90.0 + 60.0 * i)
+    val dx = (r * cos(a)).toFloat()
+    val dy = (r * sin(a)).toFloat()
+    val nx = (-sin(a)).toFloat()
+    val ny = cos(a).toFloat()
+    Path().apply {
+        moveTo(c, c)
+        cubicTo(
+            c + dx / 3f + nx * amp, c + dy / 3f + ny * amp,
+            c + dx * 2f / 3f - nx * amp, c + dy * 2f / 3f - ny * amp,
+            c + dx, c + dy
+        )
     }
 }
 
@@ -349,8 +402,8 @@ private fun HeroSphere(
             .offset(cx, cy)
             .size(SPHERE_D)
             .graphicsLayer {
-                // Inactive 0.88, active 1.12 (the spring may overshoot a little).
-                val s = 0.88f + 0.24f * level.value
+                // Inactive ≈ 0.62 (about 55% of the active size), active 1.12 (the spring may overshoot a little).
+                val s = 0.62f + 0.50f * level.value
                 scaleX = s
                 scaleY = s
             }
