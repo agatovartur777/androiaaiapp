@@ -31,14 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
-import kotlinx.coroutines.delay
-import com.example.aichat.ui.typing.TypewriterPacer
 
-/**
- * Typewriter update period, ms (about 36 updates per second). The pacer works in
- * characters per second, so this only sets how often the text is redrawn.
- */
-private const val TYPE_TICK_MS = 20L
 
 /** What the quick model picker in the chat needs. All values belong to the active profile. */
 data class ModelPickerState(
@@ -338,12 +331,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      *
      * Only visible answer text is used (reasoning is ignored upstream). Two texts are kept apart:
      *  - `target`: everything received from the network so far;
-     *  - `displayedText`: what the bubble draws. A ticker on Main (every 16 ms) moves it
-     *    towards `target` with [TypewriterPacer], so even a reply that arrives in one chunk
-     *    is typed out over about half a second or more.
+     *  - `displayedText`: no longer typed here (kept empty while streaming). The bubble types the finished reply itself.
      *
-     * Network chunks change only `target`. Room is written and the bubble switches to
-     * Markdown only after typing has finished. The ticker is never cancelled by a normal end.
+     * Network chunks change only `target`. The reply is final as soon as the stream ends (no typing delay);
+     * Room is written and the bubble types the finished text.
      */
     private suspend fun runReply(
         provider: ApiProvider,
@@ -373,29 +364,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         )
 
         val answer = StringBuilder()
-        // Everything below `target` and `streamDone` is touched on Main only (no locks needed).
+        // Everything below `target` is touched on Main only (no locks needed).
+        // No typing delay here: the reply is final when the stream ends; the bubble types the finished text.
         var target = ""
-        var streamDone = false
         var failure: String? = null
         var stopped = false
-
-        val pacer = TypewriterPacer()
-        val ticker = viewModelScope.launch {
-            var shown = 0
-            var last = System.nanoTime()
-            while (true) {
-                delay(TYPE_TICK_MS)
-                val now = System.nanoTime()
-                val dt = (now - last) / 1e9
-                last = now
-                val next = pacer.advance(shown, target, dt, now, streaming = !streamDone)
-                if (next != shown) {
-                    shown = next
-                    _displayedText.value = target.substring(0, shown)
-                }
-                if (streamDone && shown >= target.length) break
-            }
-        }
 
         try {
             repo.streamChat(provider.baseUrl, provider.apiKey, model, history, systemPrompt, temperature).collect { event ->
@@ -417,15 +390,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val wasStopped = stopped
             // NonCancellable: the state must be settled and the partial answer saved even after Stop.
             withContext(NonCancellable) {
-                streamDone = true
-                if (wasStopped || failureText != null) {
-                    // Stop or error: show what was received at once, do not type it out.
-                    ticker.cancel()
-                    _displayedText.value = target
-                } else {
-                    // Normal end: let the typewriter finish the tail.
-                    ticker.join()
-                }
+                // Nothing to type in the ViewModel: the bubble types the finished reply (not after Stop or an error).
+                _displayedText.value = ""
 
                 val finalText = target
                 val hasAnswer = finalText.isNotBlank()
