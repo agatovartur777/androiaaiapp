@@ -11,6 +11,7 @@ import androidx.compose.animation.core.Spring
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -59,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -69,6 +71,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.example.aichat.ui.model.UiMessage
 import kotlinx.coroutines.coroutineScope
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -162,16 +165,21 @@ fun MessageBubble(
                 }
                 // Starts at 0 for a reply that streams in (so the first frame of the finished text is invisible).
                 val fade = remember { Animatable(if (streaming) 0f else 1f) }
+                // Reveal for replies with tables or code: the block grows from the top (layout clip, no offscreen, no mask).
+                val revealMs = if (message.content.length > 1500) 700 else 1100
+                val reveal = remember { Animatable(if (streaming) 0f else 1f) }
                 LaunchedEffect(streaming) {
                     if (streaming) return@LaunchedEffect
                     if (!revealable) {
                         fade.snapTo(1f)
+                        reveal.snapTo(1f)
                         typedLen.intValue = NO_TYPING
                         return@LaunchedEffect
                     }
                     // History is already shown: nothing to type or fade, no haptics on open.
-                    if (typedLen.intValue == NO_TYPING && fade.value >= 1f) return@LaunchedEffect
+                    if (typedLen.intValue == NO_TYPING && fade.value >= 1f && reveal.value >= 1f) return@LaunchedEffect
                     if (typeable) {
+                        reveal.snapTo(1f)
                         val total = message.content.length
                         // About 16 ms per step, at most ~4 s per reply; long replies take bigger steps (a bit faster).
                         val step = maxOf(2, (total + TYPE_STEPS_MAX - 1) / TYPE_STEPS_MAX)
@@ -186,8 +194,9 @@ fun MessageBubble(
                     } else {
                         coroutineScope {
                             launch { fade.animateTo(1f, tween(FADE_MS, easing = FastOutSlowInEasing)) }
+                            launch { reveal.animateTo(1f, tween(revealMs, easing = LinearEasing)) }
                             if (typeHaptics) {
-                                repeat((FADE_MS / REVEAL_TICK_MS).toInt()) {
+                                repeat((revealMs / REVEAL_TICK_MS).toInt()) {
                                     delay(REVEAL_TICK_MS)
                                     onTypeTick()
                                 }
@@ -215,7 +224,9 @@ fun MessageBubble(
                         LIGHT_BUBBLE_FILL
                     },
                     edge = if (LocalGlassDark.current) null else SolidColor(LIGHT_BUBBLE_FILL),
-                    showHighlight = LocalGlassDark.current
+                    showHighlight = LocalGlassDark.current,
+                    // Light: no shadow under the translucent fill (it showed through and tinted the inside of the bubble).
+                    shadowOn = LocalGlassDark.current
                 ) {
                     when {
                         streaming -> ThinkingPill()
@@ -225,6 +236,11 @@ fun MessageBubble(
                         else -> Box(
                             Modifier
                                 .clipToBounds()
+                                .layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    val h = (placeable.height * reveal.value).roundToInt()
+                                    layout(placeable.width, h) { placeable.place(0, 0) }
+                                }
                                 .graphicsLayer { alpha = fade.value }
                         ) {
                             AssistantBody(message, displayed, showRetry, onRetry, showContinue, onContinue)
