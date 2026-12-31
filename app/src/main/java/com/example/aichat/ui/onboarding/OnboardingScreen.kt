@@ -323,7 +323,7 @@ private fun PageHow() {
  * that fit the free height, so no row is cut in half; longer lists scroll inside the card. Same on both slides.
  */
 @Composable
-private fun ServiceListCard(rowContent: @Composable (Service) -> Unit) {
+private fun ColumnScope.ServiceListCard(rowContent: @Composable (Service) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
         val fitRows = floor(maxHeight / SERVICE_ROW_H).toInt().coerceIn(1, SERVICES.size)
         GlassSurface(modifier = Modifier.fillMaxWidth().height(SERVICE_ROW_H * fitRows + 16.dp)) {
