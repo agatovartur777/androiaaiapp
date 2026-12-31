@@ -5,8 +5,16 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -41,16 +49,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -66,11 +76,15 @@ import com.example.aichat.R
 import com.example.aichat.ui.components.GlassSurface
 import com.example.aichat.ui.components.LiquidGlassBackground
 import com.example.aichat.ui.components.LocalGlassContent
+import com.example.aichat.ui.components.LocalGlassDark
 import com.example.aichat.ui.components.springClickable
 import com.example.aichat.ui.screens.ChoiceRow
 import com.example.aichat.ui.screens.SettingLabel
 import com.example.aichat.ui.screens.SwitchRow
 import com.example.aichat.ui.theme.HackedFontFamily
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 /**
@@ -113,6 +127,7 @@ private fun OnboardingContent(onFinish: (openAddApi: Boolean) -> Unit) {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { PAGE_COUNT })
     val page = pagerState.currentPage
+    val last = PAGE_COUNT - 1
 
     // System Back: one slide back. On the first slide it does nothing, so the app is not left by accident.
     BackHandler(enabled = true) {
@@ -139,7 +154,7 @@ private fun OnboardingContent(onFinish: (openAddApi: Boolean) -> Unit) {
                 verticalAlignment = Alignment.Top
             ) { index ->
                 when (index) {
-                    0 -> PageHero()
+                    0 -> PageHero(active = page == 0)
                     1 -> PageHow()
                     2 -> PageKeys()
                     3 -> PageBaseUrl()
@@ -147,19 +162,26 @@ private fun OnboardingContent(onFinish: (openAddApi: Boolean) -> Unit) {
                 }
             }
 
-            // Bottom: dots, then «Далее» on slides 1–4, and «Начать» (the only button) on the last slide.
+            // Bottom bar (always visible, outside the pager): dots, then «Назад» (slides 2–5) and the main button.
             Column(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PageDots(current = page, count = PAGE_COUNT)
-                if (page < PAGE_COUNT - 1) {
-                    GradientButton("Далее", Modifier.fillMaxWidth()) {
-                        scope.launch { pagerState.animateScrollToPage(page + 1) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (page > 0) {
+                        SecondaryButton("Назад", Modifier.weight(0.35f)) {
+                            scope.launch { pagerState.animateScrollToPage(page - 1) }
+                        }
                     }
-                } else {
-                    GradientButton("Начать", Modifier.fillMaxWidth()) { onFinish(false) }
+                    if (page < last) {
+                        PrimaryButton("Далее", Modifier.weight(if (page > 0) 0.65f else 1f)) {
+                            scope.launch { pagerState.animateScrollToPage(page + 1) }
+                        }
+                    } else {
+                        PrimaryButton("Начать", Modifier.weight(0.65f)) { onFinish(false) }
+                    }
                 }
             }
         }
@@ -168,23 +190,13 @@ private fun OnboardingContent(onFinish: (openAddApi: Boolean) -> Unit) {
 
 // ---------- Slides ----------
 
-/** Slide 1: app icon with a soft glow (no blur), glitch title. */
+/** Slide 1: app icon with a gentle animation. Animation runs only while this slide is the active one. */
 @Composable
-private fun PageHero() {
+private fun PageHero(active: Boolean) {
     PageColumn {
         Spacer(Modifier.height(24.dp))
-        Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(240.dp)
-                    .background(Brush.radialGradient(listOf(Color(0x5514B8A6), Color.Transparent)), CircleShape)
-            )
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = null,
-                modifier = Modifier.size(180.dp)
-            )
-        }
+        // Keyed by `active`: when the slide leaves, the animated branch leaves composition and its transitions stop.
+        if (active) HeroAnimated() else HeroLayers(scale = 1f, glowAlpha = 1f, orbitAngle = 0f)
         Spacer(Modifier.height(8.dp))
         Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 36.sp, textAlign = TextAlign.Center)
         Text(
@@ -192,6 +204,81 @@ private fun PageHero() {
             fontSize = 16.sp,
             textAlign = TextAlign.Center,
             lineHeight = 22.sp
+        )
+    }
+}
+
+/** Animated values for slide 1: scale pulse 0.96↔1.04 (3 s), glow breathing 0.85↔1.0 (3 s), orbit 25 s per turn. */
+@Composable
+private fun HeroAnimated() {
+    val transition = rememberInfiniteTransition(label = "hero")
+    val scale by transition.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "heroScale"
+    )
+    val glowAlpha by transition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "heroGlow"
+    )
+    val orbit by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(25000, easing = LinearEasing)),
+        label = "heroOrbit"
+    )
+    HeroLayers(scale = scale, glowAlpha = glowAlpha, orbitAngle = orbit)
+}
+
+/**
+ * The icon stack. Layers: soft radial glow (gradient only, no blur), a slowly rotating orbit of nodes,
+ * then the icon itself (scaled, not rotated). Values are read in the draw phase through graphicsLayer.
+ */
+@Composable
+private fun HeroLayers(scale: Float, glowAlpha: Float, orbitAngle: Float) {
+    val glowBrush = remember { Brush.radialGradient(listOf(Color(0x5514B8A6), Color.Transparent)) }
+    val nodeColor = remember { Color(0x995EEAD4) }
+    Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(240.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = glowAlpha
+                }
+                .background(glowBrush, CircleShape)
+        )
+        Canvas(
+            Modifier
+                .size(240.dp)
+                .graphicsLayer { rotationZ = orbitAngle }
+        ) {
+            val radius = size.minDimension / 2f * 0.86f
+            val center = Offset(size.width / 2f, size.height / 2f)
+            drawCircle(color = nodeColor.copy(alpha = 0.18f), radius = radius, center = center, style = Stroke(width = 1.dp.toPx()))
+            for (i in 0 until 8) {
+                val angle = i * (PI / 4).toFloat()
+                val node = if (i % 2 == 0) 4.dp.toPx() else 2.5.dp.toPx()
+                drawCircle(
+                    color = nodeColor,
+                    radius = node,
+                    center = Offset(center.x + radius * cos(angle), center.y + radius * sin(angle))
+                )
+            }
+        }
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier
+                .size(180.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
         )
     }
 }
@@ -213,7 +300,7 @@ private fun PageHow() {
             Text("→", fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
             StepCard("Выбрать модель", Icons.Filled.Tune, Modifier.weight(1f))
             Text("→", fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
-            StepCard("Чат", Icons.Filled.Chat, Modifier.weight(1f))
+            StepCard("Начать чат", Icons.Filled.Chat, Modifier.weight(1f))
         }
     }
 }
@@ -254,7 +341,7 @@ private fun PageKeys() {
     }
 }
 
-/** Slide 4: what a Base URL is, the address list, then the basic settings (the same controls as in Settings). */
+/** Slide 4: what a Base URL is, and one glass card with the address list (name, URL, «Скопировать»). */
 @Composable
 private fun PageBaseUrl() {
     val context = LocalContext.current
@@ -267,7 +354,7 @@ private fun PageBaseUrl() {
                 "Вставляете адрес в поле Base URL, ключ — в поле API-ключ, и всё готово."
         )
         Spacer(Modifier.height(4.dp))
-        GlassSurface(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+        GlassSurface(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -295,8 +382,6 @@ private fun PageBaseUrl() {
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        BasicSettingsCard()
     }
 }
 
@@ -338,7 +423,8 @@ private fun BasicSettingsCard() {
         )
         SettingLabel("Размер текста в чате")
         ChoiceRow(
-            options = listOf("small" to "Мелкий", "normal" to "Стандартный", "large" to "Крупный"),
+            // «Стандарт» (not «Стандартный») so the word fits the segment in the onboarding.
+            options = listOf("small" to "Мелкий", "normal" to "Стандарт", "large" to "Крупный"),
             selected = ui.textSize,
             onSelect = { uiPrefs.setTextSize(it) }
         )
@@ -346,14 +432,18 @@ private fun BasicSettingsCard() {
     }
 }
 
-/** Slide 5: ready. A call-to-action card to add the first API; the main button is «Начать». */
+/** Slide 5: ready. Subtitle, the basic settings, then the call-to-action card to add the first API. */
 @Composable
 private fun PageReady(onAddApi: () -> Unit) {
     PageColumn {
         Spacer(Modifier.height(24.dp))
         SectionTitle("Готово")
-        BodyText("Добавьте API-ключ и начните диалог. Все настройки можно изменить позже.")
-        Spacer(Modifier.height(8.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BodyText("Последние правки в настройках — и можно начинать")
+            BodyText("Все настройки можно изменить позже")
+        }
+        Spacer(Modifier.height(4.dp))
+        BasicSettingsCard()
         GlassSurface(modifier = Modifier.fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth().padding(20.dp),
@@ -372,7 +462,7 @@ private fun PageReady(onAddApi: () -> Unit) {
                     textAlign = TextAlign.Center,
                     color = LocalContentColor.current.copy(alpha = 0.7f)
                 )
-                GradientButton("Добавить", Modifier.fillMaxWidth(), onClick = onAddApi)
+                PrimaryButton("Добавить", Modifier.fillMaxWidth(), onClick = onAddApi)
             }
         }
     }
@@ -452,8 +542,9 @@ private fun PageDots(current: Int, count: Int) {
     }
 }
 
+/** Main action button: teal→blue gradient, 48 dp, pill. */
 @Composable
-private fun GradientButton(text: String, modifier: Modifier, onClick: () -> Unit) {
+private fun PrimaryButton(text: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier
             .height(48.dp)
@@ -463,6 +554,27 @@ private fun GradientButton(text: String, modifier: Modifier, onClick: () -> Unit
         contentAlignment = Alignment.Center
     ) {
         Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Secondary «Назад»: neutral grey, no gradient. Same height and shape as the main button. */
+@Composable
+private fun SecondaryButton(text: String, modifier: Modifier, onClick: () -> Unit) {
+    val dark = LocalGlassDark.current
+    Box(
+        modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF6B7280).copy(alpha = if (dark) 0.28f else 0.16f))
+            .springClickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (dark) Color(0xFFC7CDD6) else Color(0xFF4B5563)
+        )
     }
 }
 
