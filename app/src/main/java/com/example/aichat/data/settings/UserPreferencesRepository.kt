@@ -8,7 +8,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -20,7 +22,8 @@ private val Context.dataStore by preferencesDataStore(name = "settings")
  * Stores the list of API profiles (JSON in DataStore) and the active one.
  *
  * Migration: if no profile list exists yet, the old single-profile values
- * (api_key / base_url / model) become the first profile named "Arena".
+ * (api_key / base_url / model) become the first profile named "Arena", but only when they hold something.
+ * A fresh install starts with NO profiles. The old automatic empty "Arena" is removed once (see cleanupDefaultArenaOnce).
  */
 class UserPreferencesRepository(private val context: Context) {
 
@@ -36,6 +39,9 @@ class UserPreferencesRepository(private val context: Context) {
 
         // Onboarding: true once the first-run screens were passed (Start, Skip or Add API).
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+
+        // Set once the old automatic empty «Arena» profile was removed from the stored list.
+        val ARENA_CLEANUP_DONE = booleanPreferencesKey("arena_default_cleanup_v1")
     }
 
     private val json = Json {
@@ -51,22 +57,55 @@ class UserPreferencesRepository(private val context: Context) {
             if (parsed != null) return parsed.normalized()
         }
 
-        // Migration from the single-profile settings.
+        // Migration from the single-profile settings: only when there is a key or a custom address to keep.
+        val legacyKey = prefs[Keys.LEGACY_API_KEY].orEmpty()
         val legacyUrl = prefs[Keys.LEGACY_BASE_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE_URL
+        if (legacyKey.isBlank() && legacyUrl == DEFAULT_BASE_URL) return emptyList()
         return listOf(
             ApiProvider(
                 id = DEFAULT_PROVIDER_ID,
                 name = DEFAULT_PROVIDER_NAME,
                 baseUrl = legacyUrl,
-                apiKey = prefs[Keys.LEGACY_API_KEY].orEmpty(),
+                apiKey = legacyKey,
                 selectedModel = prefs[Keys.LEGACY_MODEL].orEmpty(),
                 isActive = true
             )
         )
     }
 
-    /** All profiles, always non-empty with exactly one active. */
-    val providers: Flow<List<ApiProvider>> = context.dataStore.data.map { readProviders(it) }
+    /**
+     * One-time cleanup: removes the empty "Arena" profile that older builds created automatically
+     * (name Arena, no key, default address). Anything with a key, or changed by the user, stays.
+     * The flag in DataStore makes it run only once.
+     */
+    private suspend fun cleanupDefaultArenaOnce() {
+        if (context.dataStore.data.first()[Keys.ARENA_CLEANUP_DONE] == true) return
+        withContext(Dispatchers.IO) {
+            context.dataStore.edit { prefs ->
+                if (prefs[Keys.ARENA_CLEANUP_DONE] != true) {
+                    val stored = prefs[Keys.PROVIDERS]
+                    val list = if (stored.isNullOrBlank()) {
+                        null
+                    } else {
+                        runCatching { json.decodeFromString(listSerializer, stored) }.getOrNull()
+                    }
+                    if (list != null) {
+                        val kept = list.filterNot { it.isPristineDefaultArena() }
+                        if (kept.size != list.size) {
+                            prefs[Keys.PROVIDERS] = json.encodeToString(listSerializer, kept.normalized())
+                        }
+                    }
+                    prefs[Keys.ARENA_CLEANUP_DONE] = true
+                }
+            }
+        }
+    }
+
+    /** All profiles. The list may be empty (fresh install). The first collection runs the one-time cleanup first. */
+    val providers: Flow<List<ApiProvider>> = flow {
+        cleanupDefaultArenaOnce()
+        emitAll(context.dataStore.data.map { readProviders(it) })
+    }
 
     /** False until the onboarding is finished once. Null is never emitted here; the UI waits for the first value. */
     val onboardingDone: Flow<Boolean?> = context.dataStore.data.map { it[Keys.ONBOARDING_DONE] ?: false }
@@ -77,8 +116,8 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    /** The currently active profile. */
-    val activeProvider: Flow<ApiProvider> = providers.map { list -> list.first { it.isActive } }
+    /** The currently active profile, or null when no profile has been added yet. */
+    val activeProvider: Flow<ApiProvider?> = providers.map { list -> list.firstOrNull { it.isActive } }
 
     /** Atomic read-modify-write of the whole list, off the main thread. */
     private suspend fun updateProviders(transform: (List<ApiProvider>) -> List<ApiProvider>) {
