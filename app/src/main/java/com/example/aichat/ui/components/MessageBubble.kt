@@ -51,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,7 +79,11 @@ import kotlinx.coroutines.launch
 private val UserBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)
 private val AssistantBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
 
-/** Haptic tick period while a finished reply is revealed. */
+/** Typing: NO_TYPING means the whole reply is shown. One step per frame, at most ~4 s per reply. */
+private const val NO_TYPING = Int.MAX_VALUE
+private const val TYPE_FRAME_MS = 16L
+private const val TYPE_STEPS_MAX = 250
+/** Haptic tick period while a finished reply with tables or code is revealed. */
 private const val REVEAL_TICK_MS = 60L
 
 /**
@@ -137,44 +142,74 @@ fun MessageBubble(
             } else {
                 // One glass container for the whole reply.
                 // Streaming (any length): a capsule with the orb and "Размышляет…", no reply text at all.
-                // Finished: the rendered markdown (tables, code blocks) is revealed top to bottom in about 0.7-1.1 s,
-                // with a haptic tick along the reveal when the setting is on. History, Stop and errors show at once.
+                // Finished, plain text: typed out character by character (adaptive speed, one haptic tick per step when the
+                // setting is on), then the rendered markdown fades in.
+                // Finished, with tables or code: no per-character typing (it would break them); the rendered reply is revealed
+                // top to bottom with the same haptic ticks. History, Stop and errors show at once.
                 val streaming = message.isStreaming
                 val revealable = !streaming && message.error == null && !message.stopped && message.content.isNotEmpty()
+                val hasBlocks = remember(message.content) {
+                    message.content.contains("```") || message.content.lines().any { it.trimStart().startsWith("|") }
+                }
+                val typeable = revealable && !hasBlocks
+                val typedLen = remember { mutableIntStateOf(if (streaming) 0 else NO_TYPING) }
+                val typing by remember(typeable) {
+                    derivedStateOf { typeable && typedLen.intValue != NO_TYPING }
+                }
+                val typedSource = remember(message.content) {
+                    derivedStateOf { message.content.take(typedLen.intValue) }
+                }
                 val revealMs = if (message.content.length > 1500) 700 else 1100
                 val reveal = remember { Animatable(if (streaming) 0f else 1f) }
-                // True only while the reveal runs (the offscreen layer for the mask is needed only then).
-                val revealing by remember(revealable) { derivedStateOf { revealable && reveal.value < 1f } }
+                val fade = remember { Animatable(1f) }
+                // The top-to-bottom reveal is used only for replies with tables or code, and only while it runs.
+                val sweepOn by remember(typeable) { derivedStateOf { !typeable && reveal.value < 1f } }
                 LaunchedEffect(streaming) {
                     if (streaming) return@LaunchedEffect
                     if (!revealable) {
                         reveal.snapTo(1f)
+                        fade.snapTo(1f)
+                        typedLen.intValue = NO_TYPING
                         return@LaunchedEffect
                     }
-                    // History is already at 1: nothing to reveal, no haptics on open.
-                    if (reveal.value >= 1f) return@LaunchedEffect
-                    coroutineScope {
-                        launch { reveal.animateTo(1f, tween(revealMs, easing = LinearEasing)) }
-                        if (typeHaptics) {
-                            repeat((revealMs / REVEAL_TICK_MS).toInt()) {
-                                delay(REVEAL_TICK_MS)
-                                onTypeTick()
+                    // History is already shown: nothing to type or reveal, no haptics on open.
+                    if (typedLen.intValue == NO_TYPING && reveal.value >= 1f) return@LaunchedEffect
+                    if (typeable) {
+                        val total = message.content.length
+                        // About 16 ms per step, at most ~4 s per reply; long replies take bigger steps (a bit faster).
+                        val step = maxOf(2, (total + TYPE_STEPS_MAX - 1) / TYPE_STEPS_MAX)
+                        while (typedLen.intValue < total) {
+                            delay(TYPE_FRAME_MS)
+                            typedLen.intValue = minOf(total, typedLen.intValue + step)
+                            if (typeHaptics) onTypeTick()
+                        }
+                        fade.snapTo(0f)
+                        typedLen.intValue = NO_TYPING
+                        fade.animateTo(1f, tween(250, easing = FastOutSlowInEasing))
+                    } else {
+                        coroutineScope {
+                            launch { reveal.animateTo(1f, tween(revealMs, easing = LinearEasing)) }
+                            if (typeHaptics) {
+                                repeat((revealMs / REVEAL_TICK_MS).toInt()) {
+                                    delay(REVEAL_TICK_MS)
+                                    onTypeTick()
+                                }
                             }
                         }
                     }
                 }
-                val sweep = if (revealing) {
+                val sweep = if (sweepOn) {
                     Modifier
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
-                            // The mask edge moves down with the reveal: the text appears top to bottom, rendered (no raw text).
-                            val fade = 48.dp.toPx()
-                            val edge = (size.height + fade) * reveal.value
+                            // The mask edge moves down with the reveal: the rendered text appears top to bottom.
+                            val soft = 48.dp.toPx()
+                            val edge = (size.height + soft) * reveal.value
                             drawRect(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(Color.Black, Color.Transparent),
-                                    startY = edge - fade,
+                                    startY = edge - soft,
                                     endY = edge
                                 ),
                                 blendMode = BlendMode.DstIn
@@ -189,16 +224,24 @@ fun MessageBubble(
                             if (streaming) Modifier.wrapContentWidth(Alignment.Start)
                             else Modifier.fillMaxWidth(0.86f)
                         )
-                        .animateContentSize(tween(revealMs, easing = FastOutSlowInEasing))
+                        // Height and width follow the content smoothly (about 0.26 s), not with the reveal.
+                        .animateContentSize(tween(260, easing = FastOutSlowInEasing))
                         .tapToActivate(canCopy, onToggleMenu),
                     shape = if (streaming) RoundedCornerShape(50) else AssistantBubbleShape,
                     // Capsule: dark theme keeps its dense plate; light theme uses the same fill as the bubble (no whitening).
                     fill = if (streaming && LocalGlassDark.current) denseGlassFill(true).copy(alpha = 0.78f) else null
                 ) {
-                    if (streaming) {
-                        ThinkingPill()
-                    } else {
-                        Box(Modifier.clipToBounds().then(sweep)) {
+                    when {
+                        streaming -> ThinkingPill()
+                        typing -> Box(Modifier.padding(12.dp)) {
+                            PlainStreamingText(source = typedSource)
+                        }
+                        else -> Box(
+                            Modifier
+                                .clipToBounds()
+                                .then(sweep)
+                                .graphicsLayer { alpha = fade.value }
+                        ) {
                             AssistantBody(message, displayed, showRetry, onRetry, showContinue, onContinue)
                         }
                     }
