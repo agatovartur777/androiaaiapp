@@ -472,12 +472,14 @@ fun ChatScreen(
                             // API 31+: no tinted plate at all (the blurred copy already carries the backdrop; the plate
                             // showed as a blue flash before the blur). API < 31 keeps the plate as the only fallback.
                             // API 31+ dark: no plate, only the blurred copy (unchanged).
-                            // API 31+ light: a LIGHT veil from the theme surface, minimal alpha (0.22), drawn over the blurred
-                            // copy inside the header zone and under the mask. The blurred dark list text otherwise reads as a
-                            // dark band. Nothing dark is drawn in the light theme.
+                            // API 31+ dark: no plate, only the blurred copy (unchanged).
+                            // API 31+ light: a LIGHT veil from the theme background (LightBase, light), alpha 0.6, over the
+                            // blurred copy inside the header zone and under the mask. The blurred user bubbles (primary, dark teal)
+                            // and the dark reply text otherwise leave a dark tint. Nothing dark is drawn in the light theme.
+                            // Note: 0.6 is above the 0.15-0.25 header range, needed to cover the dark bubbles.
                             // API < 31 (no blur): the translucent fallback plate.
                             val headerPlate = if (blurPathOn) {
-                                if (LocalGlassDark.current) Color.Transparent else MaterialTheme.colorScheme.surface.copy(alpha = 0.22f)
+                                if (LocalGlassDark.current) Color.Transparent else MaterialTheme.colorScheme.background.copy(alpha = 0.6f)
                             } else {
                                 backdropBase().copy(alpha = if (LocalGlassDark.current) 0.22f else 0.18f)
                             }
