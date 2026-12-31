@@ -47,6 +47,8 @@ fun GlassSurface(
     // Soft shadow outside the shape only (rings, no fill underneath): nothing shows through a translucent fill.
     halo: Boolean = false,
     haloRadius: Dp = 18.dp,
+    // Outline (1 dp edge) of the panel. Off for the AI bubble.
+    showEdge: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = LocalGlassDark.current
@@ -71,7 +73,7 @@ fun GlassSurface(
                 .clip(shape)
                 .background(surface)
                 .drawBehind { if (showHighlight) drawRect(highlight) }
-                .border(1.dp, edge ?: glassEdgeBrush(dark), shape),
+                .then(if (showEdge) Modifier.border(1.dp, edge ?: glassEdgeBrush(dark), shape) else Modifier),
             contentAlignment = contentAlignment,
             content = content
         )
@@ -101,23 +103,24 @@ fun denseGlassFill(dark: Boolean): Color =
     if (dark) NightMid.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f)
 
 /**
- * Soft shadow drawn OUTSIDE the shape: concentric rings that start beyond the edge (3 dp drop, no offset
- * inside the shape). Each ring is a stroke outside the bubble, so the translucent fill never shows a tint.
- * Light: teal shadow. Dark: black shadow, a little stronger.
+ * Soft shadow drawn OUTSIDE the shape, from the edge outwards: 24 thin concentric rings (no gap, no offset),
+ * each one a stroke outside the shape, with a cubic fall-off of alpha. No ring lies inside the shape, so the
+ * translucent fill never shows a tint, and the fall-off has no visible steps or hard boundary.
+ * Light: teal shadow, peak alpha 0.16. Dark: black shadow, peak alpha 0.40.
  */
 private fun DrawScope.drawSoftHalo(radius: Float, dark: Boolean) {
     val base = if (dark) Color.Black else Color(0xFF115E59)
-    val peak = if (dark) 0.42f else 0.20f
-    val step = 1.5.dp.toPx()
-    val drop = 3.dp.toPx()
-    val rings = 10
+    val peak = if (dark) 0.40f else 0.16f
+    val rings = 24
+    val spread = 16.dp.toPx()
+    val step = spread / rings
     for (i in 0 until rings) {
-        val center = drop + step / 2f + i * step
-        val t = i / rings.toFloat()
-        val a = peak * (1f - t) * (1f - t)
+        val center = i * step + step / 2f
+        val t = (i + 0.5f) / rings
+        val a = peak * (1f - t) * (1f - t) * (1f - t)
         drawRoundRect(
             color = base.copy(alpha = a),
-            topLeft = Offset(-center, drop - center),
+            topLeft = Offset(-center, -center),
             size = Size(size.width + 2f * center, size.height + 2f * center),
             cornerRadius = CornerRadius(radius + center),
             style = Stroke(width = step)
