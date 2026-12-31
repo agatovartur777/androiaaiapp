@@ -228,11 +228,10 @@ fun MessageBubble(
                     // No outline around the AI bubble (both themes).
                     showEdge = false,
                     showHighlight = LocalGlassDark.current,
-                    // Shadow: a ring halo outside the bubble (both themes). The native shadow() stays off here: it showed
-                    // through the translucent fill and tinted the inside.
+                    // Shadow as on the user's bubble (Material elevation 4 dp, by shape). Cast by an opaque layer of the
+                    // backdrop colour under the glass, so the translucent fill stays clean.
                     shadowOn = false,
-                    halo = true,
-                    haloRadii = if (streaming) List(4) { 24.dp } else listOf(18.dp, 18.dp, 18.dp, 4.dp)
+                    shadowCarrier = backdropBase()
                 ) {
                     when {
                         streaming -> ThinkingPill()
