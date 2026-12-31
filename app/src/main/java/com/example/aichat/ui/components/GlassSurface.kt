@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
@@ -44,9 +45,11 @@ fun GlassSurface(
     showHighlight: Boolean = true,
     edge: Brush? = null,
     shadowOn: Boolean = true,
-    // Soft shadow outside the shape only (rings, no fill underneath): nothing shows through a translucent fill.
+    // Same shadow as the user's bubble (Material elevation 4 dp, shape-based). The shadow is cast by an OPAQUE
+    // layer (this colour) under the translucent glass, so it never shows through the fill. Used by the AI bubble.
+    shadowCarrier: Color? = null,
+    // Soft ring halo outside the shape (kept for other callers; the AI bubble uses shadowCarrier).
     halo: Boolean = false,
-    // Shadow corner radii in dp: topStart, topEnd, bottomEnd, bottomStart.
     haloRadii: List<Dp> = List(4) { 18.dp },
     // Outline (1 dp edge) of the panel. Off for the AI bubble.
     showEdge: Boolean = true,
@@ -57,27 +60,53 @@ fun GlassSurface(
     val highlight = Brush.verticalGradient(
         listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent)
     )
+    val carrier = shadowCarrier
 
     CompositionLocalProvider(LocalContentColor provides LocalGlassContent.current) {
-        Box(
-            modifier = modifier
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .then(if (halo) Modifier.drawBehind { drawSoftHalo(haloRadii.map { it.toPx() }, dark) } else Modifier)
-                .then(
-                    if (shadowOn) Modifier.shadow(
-                        elevation = 12.dp,
-                        shape = shape,
-                        ambientColor = Color(0x59115E59),
-                        spotColor = Color(0x66042F2E)
-                    ) else Modifier
+        if (carrier != null) {
+            Box(
+                modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+                contentAlignment = contentAlignment
+            ) {
+                // Shadow caster: opaque, so the shadow is only visible outside the shape.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .shadow(elevation = 4.dp, shape = shape)
+                        .background(carrier, shape)
                 )
-                .clip(shape)
-                .background(surface)
-                .drawBehind { if (showHighlight) drawRect(highlight) }
-                .then(if (showEdge) Modifier.border(1.dp, edge ?: glassEdgeBrush(dark), shape) else Modifier),
-            contentAlignment = contentAlignment,
-            content = content
-        )
+                // Translucent glass on top of the caster.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clip(shape)
+                        .background(surface)
+                        .drawBehind { if (showHighlight) drawRect(highlight) }
+                        .then(if (showEdge) Modifier.border(1.dp, edge ?: glassEdgeBrush(dark), shape) else Modifier)
+                )
+                content()
+            }
+        } else {
+            Box(
+                modifier = modifier
+                    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                    .then(if (halo) Modifier.drawBehind { drawSoftHalo(haloRadii.map { it.toPx() }, dark) } else Modifier)
+                    .then(
+                        if (shadowOn) Modifier.shadow(
+                            elevation = 12.dp,
+                            shape = shape,
+                            ambientColor = Color(0x59115E59),
+                            spotColor = Color(0x66042F2E)
+                        ) else Modifier
+                    )
+                    .clip(shape)
+                    .background(surface)
+                    .drawBehind { if (showHighlight) drawRect(highlight) }
+                    .then(if (showEdge) Modifier.border(1.dp, edge ?: glassEdgeBrush(dark), shape) else Modifier),
+                contentAlignment = contentAlignment,
+                content = content
+            )
+        }
     }
 }
 
