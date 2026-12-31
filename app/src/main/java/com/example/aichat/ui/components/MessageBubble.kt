@@ -84,8 +84,6 @@ private const val TYPE_FRAME_MS = 16L
 private const val TYPE_STEPS_MAX = 250
 /** Light theme: the AI bubble and the thinking capsule use this fill AND this edge (same colour and alpha). */
 private val LIGHT_BUBBLE_FILL = Color.White.copy(alpha = 0.55f)
-/** Light theme edge: a thin white-to-teal gradient, visible against the light fill. */
-private val LIGHT_BUBBLE_EDGE = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.95f), Color(0x9914B8A6)))
 
 /** Fade-in of a finished reply (ms) and the haptic tick period along it. */
 private const val FADE_MS = 300
@@ -225,7 +223,8 @@ fun MessageBubble(
                     } else {
                         LIGHT_BUBBLE_FILL
                     },
-                    edge = if (LocalGlassDark.current) null else LIGHT_BUBBLE_EDGE,
+                    // No outline around the AI bubble (both themes).
+                    showEdge = false,
                     showHighlight = LocalGlassDark.current,
                     // Shadow: a ring halo outside the bubble (both themes). The native shadow() stays off here: it showed
                     // through the translucent fill and tinted the inside.
