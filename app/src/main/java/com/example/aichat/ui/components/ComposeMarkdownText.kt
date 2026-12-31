@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -180,11 +181,14 @@ private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
 
         is MdBlock.Table -> {
             val border = color.copy(alpha = 0.20f)
+            // Taps on the table (cells, scrolling) are consumed here and never open the copy-whole-message menu.
+            val tableSource = remember { MutableInteractionSource() }
             // Wide tables scroll sideways inside the bubble (the bubble clips them). Columns keep their width.
             Column(
                 Modifier
                     .clip(WindowShape)
                     .background(windowFill(dark))
+                    .clickable(interactionSource = tableSource, indication = null) {}
                     .horizontalScroll(rememberScrollState())
                     .border(1.dp, border, WindowShape)
             ) {
@@ -248,6 +252,8 @@ private fun windowFill(dark: Boolean): Color =
 @Composable
 private fun CodeWindow(code: String, style: TextStyle, color: Color, dark: Boolean) {
     val clipboard = LocalClipboardManager.current
+    // The whole window consumes taps (no ripple): a tap on the code never opens the copy-whole-message menu.
+    val bodySource = remember { MutableInteractionSource() }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -260,6 +266,7 @@ private fun CodeWindow(code: String, style: TextStyle, color: Color, dark: Boole
             .fillMaxWidth()
             .clip(WindowShape)
             .background(windowFill(dark))
+            .clickable(interactionSource = bodySource, indication = null) {}
             .padding(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
