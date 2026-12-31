@@ -230,14 +230,7 @@ fun ChatScreen(
     // reply keeps its end in view by itself. The setting is still respected: when it is off,
     // nothing follows the text, the user keeps the scroll position.
 
-    // Light haptic tick while the answer is typed out. Stops when streaming ends or the screen leaves.
-    LaunchedEffect(streaming, typeHapticsOn) {
-        if (!streaming || !typeHapticsOn) return@LaunchedEffect
-        snapshotFlow { viewModel.displayedText.value.length }
-            .distinctUntilChanged()
-            .sample(50L)
-            .collect { appHaptics.typeTick() }
-    }
+    // Typing haptics now run in MessageBubble, on the finished reply only (not while «Размышляет»).
 
     // ONE blur for the whole screen: the list is recorded into listLayer; blurLayer = backdrop + list, blurred once
     // by a single BlurEffect, re-recorded at most every 90 ms (event-driven, see the blur trigger below). The header bar and the input
@@ -454,6 +447,8 @@ fun ChatScreen(
                                     MessageRow(
                                         message = message,
                                         displayed = if (message.isStreaming) viewModel.displayedText else null,
+                                        typeHaptics = typeHapticsOn,
+                                        onTypeTick = appHaptics::typeTick,
                                         showRetry = !state.isStreaming && message.id == state.messages.lastOrNull()?.id,
                                         onRetry = viewModel::retry,
                                         showContinue = !state.isStreaming && message.stopped && message.id == state.messages.lastOrNull()?.id,
@@ -1060,7 +1055,9 @@ private fun LazyItemScope.MessageRow(
     onContinue: () -> Unit = {},
     menuOpen: Boolean,
     onToggleMenu: () -> Unit,
-    onCloseMenu: () -> Unit
+    onCloseMenu: () -> Unit,
+    typeHaptics: Boolean = false,
+    onTypeTick: () -> Unit = {}
 ) {
     // No animateItem() and no slide: a new row only fades in in place, neighbours are never moved by an animation.
     Box(Modifier) {
@@ -1078,7 +1075,9 @@ private fun LazyItemScope.MessageRow(
                 onContinue = onContinue,
                 menuOpen = menuOpen,
                 onToggleMenu = onToggleMenu,
-                onCloseMenu = onCloseMenu
+                onCloseMenu = onCloseMenu,
+                typeHaptics = typeHaptics,
+                onTypeTick = onTypeTick
             )
         }
     }
