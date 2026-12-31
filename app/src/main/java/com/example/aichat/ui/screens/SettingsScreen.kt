@@ -29,6 +29,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
+import kotlin.math.floor
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -428,35 +446,118 @@ private fun SettingLabel(text: String) {
 @Composable
 private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     val glass = LocalGlassContent.current
-    Row(
+    val density = LocalDensity.current
+    val padPx = with(density) { 4.dp.toPx() }
+    val gapPx = with(density) { 4.dp.toPx() }
+    val radiusPx = with(density) { 12.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val count = options.size
+    val selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    // Measured width of the whole control (padding included). 0 until the first layout.
+    var widthPx by remember { mutableStateOf(0) }
+    val itemW = if (widthPx > 0) (widthPx - 2 * padPx - (count - 1) * gapPx) / count else 0f
+    val step = itemW + gapPx
+    fun xFor(index: Int): Float = padPx + index * step
+    val minX = padPx
+    val maxX = padPx + (count - 1) * step
+    // The pill's left edge. At rest it sits exactly under the selected option; while dragging, dragX follows the finger.
+    val pillX = remember { Animatable(0f) }
+    var dragX by remember { mutableStateOf<Float?>(null) }
+    var placed by remember { mutableStateOf(false) }
+
+    // Selection changed from outside (or by a tap): glide to the option. The first placement is instant.
+    LaunchedEffect(selectedIndex, widthPx) {
+        if (widthPx <= 0) return@LaunchedEffect
+        val target = xFor(selectedIndex)
+        if (!placed) {
+            pillX.snapTo(target)
+            placed = true
+        } else if (dragX == null) {
+            pillX.animateTo(target, tween(durationMillis = 230, easing = FastOutSlowInEasing))
+        }
+    }
+
+    Box(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(glass.copy(alpha = 0.06f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        options.forEach { (key, label) ->
-            val active = key == selected
-            val fill: Brush = if (active) {
-                Brush.horizontalGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
-            } else {
-                SolidColor(Color.Transparent)
-            }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(fill)
-                    .clickable { onSelect(key) }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (active) Color.White else glass
+            .onSizeChanged { widthPx = it.width }
+            .drawBehind {
+                if (widthPx <= 0) return@drawBehind
+                val x = dragX ?: pillX.value
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color(0xFF14B8A6), Color(0xFF2563EB)),
+                        startX = x,
+                        endX = x + itemW
+                    ),
+                    topLeft = Offset(x, padPx),
+                    size = Size(itemW, size.height - 2 * padPx),
+                    cornerRadius = CornerRadius(radiusPx)
                 )
+            }
+            // Tap: the option under the finger is selected; the pill glides there through the effect above.
+            .pointerInput(options, widthPx, selected) {
+                detectTapGestures(onTap = { offset ->
+                    if (step <= 0f) return@detectTapGestures
+                    val index = floor((offset.x - padPx) / step).toInt().coerceIn(0, count - 1)
+                    val key = options[index].first
+                    if (key != selected) onSelect(key)
+                })
+            }
+            // Drag: the pill follows the finger (no animation while dragging); on release it snaps to the nearest option.
+            .pointerInput(options, widthPx, selected) {
+                detectHorizontalDragGestures(
+                    onDragStart = { dragX = pillX.value },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        dragX = ((dragX ?: pillX.value) + amount).coerceIn(minX, maxX)
+                    },
+                    onDragEnd = {
+                        val x = dragX ?: pillX.value
+                        val index = if (step > 0f) ((x - padPx) / step).roundToInt().coerceIn(0, count - 1) else selectedIndex
+                        scope.launch {
+                            pillX.snapTo(x)          // hand over from the finger to the animation without a jump
+                            dragX = null
+                            pillX.animateTo(xFor(index), tween(durationMillis = 230, easing = FastOutSlowInEasing))
+                        }
+                        val key = options[index].first
+                        if (key != selected) onSelect(key)
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            pillX.snapTo(dragX ?: pillX.value)
+                            dragX = null
+                            pillX.animateTo(xFor(selectedIndex), tween(durationMillis = 230, easing = FastOutSlowInEasing))
+                        }
+                    }
+                )
+            }
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            options.forEachIndexed { index, (key, label) ->
+                val active = index == selectedIndex
+                val textColor by animateColorAsState(
+                    targetValue = if (active) Color.White else glass,
+                    animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing),
+                    label = "choiceText"
+                )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = textColor
+                    )
+                }
             }
         }
     }
