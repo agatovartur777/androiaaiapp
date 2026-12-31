@@ -9,6 +9,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -102,7 +103,9 @@ import com.example.aichat.ui.screens.SwitchRow
 import com.example.aichat.ui.theme.HackedFontFamily
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.PI
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -210,6 +213,10 @@ private val SPHERE_D = 40.dp
 private val SPHERE_RING_R = 88.dp
 private const val STEP_MS = 600
 private const val PAUSE_MS = 1100L
+private const val HERO_SAMPLES = 24
+private const val HERO_BENDS = 2.5f
+private const val HERO_LAG_PEAK = 0.6f
+private val TAU = (2.0 * PI).toFloat()
 
 /** True when system animations are off (animator duration scale 0): the hero then stays still. */
 private fun reducedMotion(context: Context): Boolean = try {
@@ -251,8 +258,17 @@ private fun HeroCarousel() {
     val group = remember { Animatable(0f) }
     val level = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
     val labelAlpha = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
+    // Lag of the wave: pushed forward while the group turns, then springs back to rest (the lines «trail» the motion).
+    val lag = remember { Animatable(0f) }
     val transition = rememberInfiniteTransition(label = "hero")
-    // Hub breathing: 0 → 1 → 0 in 3 s (1.5 s each way), synced with the same carousel cycle.
+    // Slow travel of the wave along the lines: one full phase every 6 s.
+    val shimmer = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = TAU,
+        animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing)),
+        label = "heroWave"
+    )
+    // Hub breathing: 0 → 1 → 0 in 3 s (1.5 s each way), in step with the carousel cycle.
     val breath = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -267,6 +283,10 @@ private fun HeroCarousel() {
             coroutineScope {
                 // The group turns so that sphere `next` reaches the top; the group angle is -60 * step.
                 launch { group.animateTo(-60f * (current + 1), tween(STEP_MS, easing = FastOutSlowInEasing)) }
+                launch {
+                    lag.animateTo(HERO_LAG_PEAK, tween(STEP_MS, easing = FastOutSlowInEasing))
+                    lag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 200f))
+                }
                 launch { level[current].animateTo(0f, tween(300)) }
                 launch { labelAlpha[current].animateTo(0f, tween(200)) }
                 launch { level[next].animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 300f)) }
@@ -278,7 +298,7 @@ private fun HeroCarousel() {
             delay(PAUSE_MS)
         }
     }
-    HeroScene(group, level, labelAlpha) { breath.value }
+    HeroScene(group, level, labelAlpha, wave = { shimmer.value + lag.value }, breath = { breath.value })
 }
 
 /** Reduced motion or slide not active: the same picture, first sphere active, nothing moves. */
@@ -287,25 +307,30 @@ private fun HeroStatic() {
     val group = remember { Animatable(0f) }
     val level = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
     val labelAlpha = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
-    // Reduced motion: the middle of the breathing range (scale 1.00, alpha 0.93), no movement.
-    HeroScene(group, level, labelAlpha) { 0.5f }
+    // Fixed wave phase and the middle of the breathing range (hub scale 1.00): no movement at all.
+    HeroScene(group, level, labelAlpha, wave = { 0.6f }, breath = { 0.5f })
 }
 
 /**
- * Hero picture: soft glow, centre node (pulses), and the ring of six spheres. The ring group rotates through
- * graphicsLayer; each label counter-rotates so the monogram stays upright. Values are read in draw, not in composition.
+ * Hero picture: soft glow, the wavy lines and six spheres on one rotating group, and the breathing hub on top.
+ * Everything is read in draw (graphicsLayer / Canvas), so nothing recomposes per frame.
  */
 @Composable
 private fun HeroScene(
     group: Animatable<Float, AnimationVector1D>,
     level: List<Animatable<Float, AnimationVector1D>>,
     labelAlpha: List<Animatable<Float, AnimationVector1D>>,
+    wave: () -> Float,
     breath: () -> Float
 ) {
     val glowBrush = remember { Brush.radialGradient(listOf(Color(0x5514B8A6), Color.Transparent)) }
     val haloBrush = remember { Brush.radialGradient(listOf(Color(0x9914B8A6), Color.Transparent)) }
     val sphereBrush = remember { Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))) }
-    val lines = rememberHeroLines()
+    val geom = rememberHeroGeom()
+    val hub = rememberHubStyle()
+    // Reused paths: rebuilt in place each frame, never re-allocated.
+    val linePath = remember { List(SPHERE_COUNT) { Path() } }
+    val glowPath = remember { List(SPHERE_COUNT) { Path() } }
     Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(240.dp).background(glowBrush, CircleShape))
         // Lines and spheres share one rotating group, so they always turn together.
@@ -314,11 +339,15 @@ private fun HeroScene(
             contentAlignment = Alignment.Center
         ) {
             Canvas(Modifier.size(240.dp)) {
+                val phase = wave()
                 for (i in 0 until SPHERE_COUNT) {
-                    // Active line a little brighter; inactive ones softer. The glow is the same path, wider and faint.
+                    // Active line straightens a little (amplitude 1 → 0.6) and is brighter; inactive ones are softer.
                     val a = level[i].value.coerceIn(0f, 1f)
-                    drawPath(lines.paths[i], brush = lines.brushes[i], alpha = 0.22f + 0.08f * a, style = lines.glow)
-                    drawPath(lines.paths[i], brush = lines.brushes[i], alpha = 0.55f + 0.40f * a, style = lines.line)
+                    val amp = geom.amp * (1f - 0.4f * a)
+                    buildWaveBand(glowPath[i], geom, i, amp, phase, geom.glowExtra)
+                    buildWaveBand(linePath[i], geom, i, amp, phase, 0f)
+                    drawPath(glowPath[i], brush = geom.brushes[i], alpha = 0.25f + 0.10f * a)
+                    drawPath(linePath[i], brush = geom.brushes[i], alpha = 0.60f + 0.35f * a)
                 }
             }
             for (i in 0 until SPHERE_COUNT) {
@@ -329,8 +358,7 @@ private fun HeroScene(
                 HeroSphere(SPHERE_LABELS[i], cx, cy, level[i], labelAlpha[i], group, haloBrush, sphereBrush)
             }
         }
-        // Centre node on top: the connecting lines start from under it. It breathes (scale and alpha) and carries
-        // the small «HUB» label. The label is not in the rotating group, so it stays upright and centred.
+        // Hub on top: the lines start from under it. It breathes (scale 0.94–1.06, alpha 0.85–1.0) and is not rotated.
         Box(
             Modifier
                 .size(180.dp)
@@ -340,78 +368,167 @@ private fun HeroScene(
                     scaleX = sc
                     scaleY = sc
                     alpha = 0.85f + 0.15f * t
-                },
-            contentAlignment = Alignment.Center
+                }
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_hub_center),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize()
-            )
-            Text(
-                "HUB",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp,
-                color = Color(0xFF0F766E).copy(alpha = 0.5f),
-                maxLines = 1,
-                softWrap = false
-            )
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(hub.glowOuter, hub.outer)
+                drawCircle(hub.glowMid, hub.mid)
+                drawCircle(hub.glowInner, hub.inner)
+                drawCircle(hub.core, hub.coreR + hub.edge)
+                // Small 4-ray «spark» in the middle: static, a faint teal-indigo on the white core.
+                drawPath(hub.spark, color = Color(0xFF0F766E), alpha = 0.42f)
+            }
         }
     }
 }
 
-/** Geometry and strokes of the connecting lines, built once per density (not in onDraw). */
-private class HeroLines(val paths: List<Path>, val brushes: List<Brush>, val line: Stroke, val glow: Stroke)
+/** Shared geometry of the connecting lines, built once per density. */
+private class HeroGeom(
+    val ux: FloatArray,
+    val uy: FloatArray,
+    val c: Float,
+    val r: Float,
+    val amp: Float,
+    val wCenter: Float,
+    val wEdge: Float,
+    val glowExtra: Float,
+    val brushes: List<Brush>
+)
 
 @Composable
-private fun rememberHeroLines(): HeroLines {
+private fun rememberHeroGeom(): HeroGeom {
     val density = LocalDensity.current
     return remember(density) {
         with(density) {
             val r = SPHERE_RING_R.toPx()
             val c = 120.dp.toPx()
-            HeroLines(
-                paths = buildHeroPaths(r, c, 8.dp.toPx()),
-                brushes = buildHeroBrushes(r, c),
-                line = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
-                glow = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
+            val ux = FloatArray(SPHERE_COUNT)
+            val uy = FloatArray(SPHERE_COUNT)
+            for (i in 0 until SPHERE_COUNT) {
+                val a = Math.toRadians(-90.0 + 60.0 * i)
+                ux[i] = cos(a).toFloat()
+                uy[i] = sin(a).toFloat()
+            }
+            HeroGeom(
+                ux = ux,
+                uy = uy,
+                c = c,
+                r = r,
+                amp = 9.dp.toPx(),
+                wCenter = 6.dp.toPx(),
+                wEdge = 3.8.dp.toPx(),
+                glowExtra = 5.dp.toPx(),
+                brushes = buildHeroBrushes(r, c)
             )
         }
     }
 }
 
-/**
- * One gradient per line, from the centre (almost white, alpha 0.85) to the sphere (teal → blue).
- * Built once: the brushes are reused in every frame.
- */
+/** One gradient per line: almost white at the centre (alpha 0.9), turning teal → blue at the sphere. */
 private fun buildHeroBrushes(r: Float, c: Float): List<Brush> = List(SPHERE_COUNT) { i ->
     val a = Math.toRadians(-90.0 + 60.0 * i)
     Brush.linearGradient(
-        colors = listOf(Color.White.copy(alpha = 0.85f), Color(0xFF2ED3B7).copy(alpha = 0.9f), Color(0xFF3B82F6).copy(alpha = 0.8f)),
+        colors = listOf(Color.White.copy(alpha = 0.9f), Color(0xFF2ED3B7).copy(alpha = 0.9f), Color(0xFF3B82F6).copy(alpha = 0.85f)),
         start = Offset(c, c),
         end = Offset(c + (r * cos(a)).toFloat(), c + (r * sin(a)).toFloat())
     )
 }
 
 /**
- * One S-shaped (wavy) curve per sphere: from the centre (c, c) to the sphere centre on the ring of radius r.
- * Two cubic control points sit on opposite sides of the straight line, so the curve reads as a soft S.
- * The end is under the sphere, so there is no visible gap when the active sphere grows.
+ * Wave offset from the straight centre→sphere line at position t (0 = centre, 1 = sphere).
+ * Zero at both ends, so the curve starts under the hub and ends under the sphere; 2.5 bends in between.
  */
-private fun buildHeroPaths(r: Float, c: Float, amp: Float): List<Path> = List(SPHERE_COUNT) { i ->
-    val a = Math.toRadians(-90.0 + 60.0 * i)
-    val dx = (r * cos(a)).toFloat()
-    val dy = (r * sin(a)).toFloat()
-    val nx = (-sin(a)).toFloat()
-    val ny = cos(a).toFloat()
-    Path().apply {
-        moveTo(c, c)
-        cubicTo(
-            c + dx / 3f + nx * amp, c + dy / 3f + ny * amp,
-            c + dx * 2f / 3f - nx * amp, c + dy * 2f / 3f - ny * amp,
-            c + dx, c + dy
-        )
+private fun heroWaveOffset(t: Float, amp: Float, phase: Float): Float =
+    amp * sin(PI.toFloat() * t) * sin(TAU * HERO_BENDS * t + phase)
+
+/**
+ * Fills [path] with a band along the wavy line i: the width tapers from wCenter (at the hub) to wEdge (at the sphere).
+ * Built from two edges (forward and back) into the same Path object; no allocations per frame.
+ */
+private fun buildWaveBand(path: Path, g: HeroGeom, i: Int, amp: Float, phase: Float, extra: Float) {
+    path.reset()
+    val ux = g.ux[i]
+    val uy = g.uy[i]
+    val nx = -uy
+    val ny = ux
+    val e = 0.01f
+    for (side in 0..1) {
+        for (k in 0..HERO_SAMPLES) {
+            val idx = if (side == 0) k else HERO_SAMPLES - k
+            val t = idx.toFloat() / HERO_SAMPLES
+            val off = heroWaveOffset(t, amp, phase)
+            // Slope of the offset gives the local normal of the curve.
+            val dOff = (heroWaveOffset(t + e, amp, phase) - heroWaveOffset(t - e, amp, phase)) / (2f * e)
+            val tx = ux * g.r + nx * dOff
+            val ty = uy * g.r + ny * dOff
+            val len = sqrt(tx * tx + ty * ty).coerceAtLeast(1e-3f)
+            val lnx = -ty / len
+            val lny = tx / len
+            val half = (g.wCenter + (g.wEdge - g.wCenter) * t) / 2f + extra / 2f
+            val sign = if (side == 0) 1f else -1f
+            val px = g.c + ux * g.r * t + nx * off
+            val py = g.c + uy * g.r * t + ny * off
+            val x = px + lnx * half * sign
+            val y = py + lny * half * sign
+            if (side == 0 && k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+    }
+    path.close()
+}
+
+/** Hub style: soft glow layers, the white core (21.6 dp radius, +18% vs before) and the spark. Built once. */
+private class HubStyle(
+    val outer: Float,
+    val mid: Float,
+    val inner: Float,
+    val coreR: Float,
+    val edge: Float,
+    val glowOuter: Brush,
+    val glowMid: Brush,
+    val glowInner: Brush,
+    val core: Brush,
+    val spark: Path
+)
+
+@Composable
+private fun rememberHubStyle(): HubStyle {
+    val density = LocalDensity.current
+    return remember(density) {
+        with(density) {
+            val coreR = 21.6.dp.toPx()
+            val edge = 1.5.dp.toPx()
+            val outer = 62.dp.toPx()
+            val mid = 44.dp.toPx()
+            val inner = 32.dp.toPx()
+            val center = 90.dp.toPx()
+            // Solid white up to the core edge, then a soft fade over the last 1.5 dp (no hard rim).
+            val stop = coreR / (coreR + edge)
+            val sr = 6.dp.toPx()
+            val k = sr * 0.18f
+            val spark = Path().apply {
+                moveTo(center, center - sr)
+                quadraticBezierTo(center + k, center - k, center + sr, center)
+                quadraticBezierTo(center + k, center + k, center, center + sr)
+                quadraticBezierTo(center - k, center + k, center - sr, center)
+                quadraticBezierTo(center - k, center - k, center, center - sr)
+                close()
+            }
+            HubStyle(
+                outer = outer,
+                mid = mid,
+                inner = inner,
+                coreR = coreR,
+                edge = edge,
+                glowOuter = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent), radius = outer),
+                glowMid = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.15f), Color.Transparent), radius = mid),
+                glowInner = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), radius = inner),
+                core = Brush.radialGradient(
+                    colorStops = listOf(0f to Color.White, stop to Color.White, 1f to Color.Transparent),
+                    radius = coreR + edge
+                ),
+                spark = spark
+            )
+        }
     }
 }
 
