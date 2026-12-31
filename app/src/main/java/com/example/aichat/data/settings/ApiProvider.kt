@@ -24,20 +24,18 @@ data class ApiProvider(
     val avatarPath: String? = null
 )
 
-fun defaultArenaProvider() = ApiProvider(
-    id = DEFAULT_PROVIDER_ID,
-    name = DEFAULT_PROVIDER_NAME,
-    baseUrl = DEFAULT_BASE_URL,
-    isActive = true
-)
+/**
+ * The empty "Arena" profile that older builds created by themselves: name Arena, no key, default address.
+ * The one-time migration removes it. A profile with a key, or renamed or edited by the user, is kept.
+ */
+fun ApiProvider.isPristineDefaultArena(): Boolean =
+    name == DEFAULT_PROVIDER_NAME && apiKey.isBlank() && baseUrl == DEFAULT_BASE_URL
 
 /**
- * Guarantees the invariants the app relies on:
- * - the list is never empty (a default "Arena" profile is created);
- * - exactly one profile is active (the first active one, or the first profile).
+ * Keeps the invariant the app relies on: exactly one profile is active (the first active one, or the first profile).
+ * The list may be empty: a fresh install has no profiles, and nothing is created for the user.
  */
 fun List<ApiProvider>.normalized(): List<ApiProvider> {
-    if (isEmpty()) return listOf(defaultArenaProvider())
     val activeIndex = indexOfFirst { it.isActive }.let { if (it < 0) 0 else it }
     return mapIndexed { index, provider ->
         provider.copy(
