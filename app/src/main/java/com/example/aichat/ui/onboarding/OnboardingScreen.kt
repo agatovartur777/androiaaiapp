@@ -12,7 +12,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,10 +55,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -82,9 +79,6 @@ import com.example.aichat.ui.screens.ChoiceRow
 import com.example.aichat.ui.screens.SettingLabel
 import com.example.aichat.ui.screens.SwitchRow
 import com.example.aichat.ui.theme.HackedFontFamily
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 /**
@@ -190,13 +184,13 @@ private fun OnboardingContent(onFinish: (openAddApi: Boolean) -> Unit) {
 
 // ---------- Slides ----------
 
-/** Slide 1: app icon with a gentle animation. Animation runs only while this slide is the active one. */
+/** Slide 1: app icon. Only the node ring rotates and stretches; the centre node stays. Runs only while this slide is active. */
 @Composable
 private fun PageHero(active: Boolean) {
     PageColumn {
         Spacer(Modifier.height(24.dp))
         // Keyed by `active`: when the slide leaves, the animated branch leaves composition and its transitions stop.
-        if (active) HeroAnimated() else HeroLayers(scale = 1f, glowAlpha = 1f, orbitAngle = 0f)
+        if (active) HeroAnimated() else HeroLayers(scale = 1f, glowAlpha = 1f, orbitAngle = 0f, stretch = 1f)
         Spacer(Modifier.height(8.dp))
         Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 36.sp, textAlign = TextAlign.Center)
         Text(
@@ -208,7 +202,10 @@ private fun PageHero(active: Boolean) {
     }
 }
 
-/** Animated values for slide 1: scale pulse 0.96↔1.04 (3 s), glow breathing 0.85↔1.0 (3 s), orbit 25 s per turn. */
+/**
+ * Animated values: whole-icon pulse 0.96↔1.04 (3 s), glow breathing 0.85↔1.0 (3 s),
+ * node ring rotation 360° in 16 s (even speed), node ring stretch 0.97↔1.03 (2.6 s).
+ */
 @Composable
 private fun HeroAnimated() {
     val transition = rememberInfiniteTransition(label = "hero")
@@ -227,20 +224,25 @@ private fun HeroAnimated() {
     val orbit by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(25000, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing)),
         label = "heroOrbit"
     )
-    HeroLayers(scale = scale, glowAlpha = glowAlpha, orbitAngle = orbit)
+    val stretch by transition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "heroStretch"
+    )
+    HeroLayers(scale = scale, glowAlpha = glowAlpha, orbitAngle = orbit, stretch = stretch)
 }
 
 /**
- * The icon stack. Layers: soft radial glow (gradient only, no blur), a slowly rotating orbit of nodes,
- * then the icon itself (scaled, not rotated). Values are read in the draw phase through graphicsLayer.
+ * Icon stack: soft radial glow (Compose gradient, no blur) → rotating node ring (`ic_hub_ring`) → static centre
+ * node (`ic_hub_center`). Rotation, scale and alpha go through graphicsLayer, so no recomposition per frame.
  */
 @Composable
-private fun HeroLayers(scale: Float, glowAlpha: Float, orbitAngle: Float) {
+private fun HeroLayers(scale: Float, glowAlpha: Float, orbitAngle: Float, stretch: Float) {
     val glowBrush = remember { Brush.radialGradient(listOf(Color(0x5514B8A6), Color.Transparent)) }
-    val nodeColor = remember { Color(0x995EEAD4) }
     Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier
@@ -252,26 +254,19 @@ private fun HeroLayers(scale: Float, glowAlpha: Float, orbitAngle: Float) {
                 }
                 .background(glowBrush, CircleShape)
         )
-        Canvas(
-            Modifier
-                .size(240.dp)
-                .graphicsLayer { rotationZ = orbitAngle }
-        ) {
-            val radius = size.minDimension / 2f * 0.86f
-            val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(color = nodeColor.copy(alpha = 0.18f), radius = radius, center = center, style = Stroke(width = 1.dp.toPx()))
-            for (i in 0 until 8) {
-                val angle = i * (PI / 4).toFloat()
-                val node = if (i % 2 == 0) 4.dp.toPx() else 2.5.dp.toPx()
-                drawCircle(
-                    color = nodeColor,
-                    radius = node,
-                    center = Offset(center.x + radius * cos(angle), center.y + radius * sin(angle))
-                )
-            }
-        }
         Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
+            painter = painterResource(R.drawable.ic_hub_ring),
+            contentDescription = null,
+            modifier = Modifier
+                .size(180.dp)
+                .graphicsLayer {
+                    rotationZ = orbitAngle
+                    scaleX = scale * stretch
+                    scaleY = scale * stretch
+                }
+        )
+        Image(
+            painter = painterResource(R.drawable.ic_hub_center),
             contentDescription = null,
             modifier = Modifier
                 .size(180.dp)
@@ -305,19 +300,18 @@ private fun PageHow() {
     }
 }
 
-/** Slide 3: free key services in one glass card, a scrollable list with dividers and «Открыть» pills. */
+/** Slide 3: free key services in one glass card that fills the free height; the list scrolls inside it. */
 @Composable
 private fun PageKeys() {
     val context = LocalContext.current
-    PageColumn {
-        Spacer(Modifier.height(24.dp))
+    FillColumn {
         SectionTitle("Бесплатные ключи")
         BodyText("Скопируйте ключ и вставьте его в настройках AI Room")
-        Spacer(Modifier.height(4.dp))
-        GlassSurface(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+        GlassSurface(modifier = Modifier.fillMaxWidth().weight(1f)) {
             Column(
                 Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .clip(CardShape)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
             ) {
@@ -341,23 +335,22 @@ private fun PageKeys() {
     }
 }
 
-/** Slide 4: what a Base URL is, and one glass card with the address list (name, URL, «Скопировать»). */
+/** Slide 4: what a Base URL is, and one glass card with the address list that fills the free height. */
 @Composable
 private fun PageBaseUrl() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    PageColumn {
-        Spacer(Modifier.height(24.dp))
+    FillColumn {
         SectionTitle("Что такое Base URL?")
         BodyText(
             "Base URL — это адрес сервера выбранного ИИ-сервиса. У каждого сервиса он свой. " +
                 "Вставляете адрес в поле Base URL, ключ — в поле API-ключ, и всё готово."
         )
-        Spacer(Modifier.height(4.dp))
-        GlassSurface(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+        GlassSurface(modifier = Modifier.fillMaxWidth().weight(1f)) {
             Column(
                 Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .clip(CardShape)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
             ) {
@@ -432,18 +425,16 @@ private fun BasicSettingsCard() {
     }
 }
 
-/** Slide 5: ready. Subtitle, the basic settings, then the call-to-action card to add the first API. */
+/** Slide 5: ready. The call-to-action card to add the first API comes first, then the basic settings. */
 @Composable
 private fun PageReady(onAddApi: () -> Unit) {
     PageColumn {
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         SectionTitle("Готово")
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BodyText("Последние правки в настройках — и можно начинать")
             BodyText("Все настройки можно изменить позже")
         }
-        Spacer(Modifier.height(4.dp))
-        BasicSettingsCard()
         GlassSurface(modifier = Modifier.fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth().padding(20.dp),
@@ -465,6 +456,7 @@ private fun PageReady(onAddApi: () -> Unit) {
                 PrimaryButton("Добавить", Modifier.fillMaxWidth(), onClick = onAddApi)
             }
         }
+        BasicSettingsCard()
     }
 }
 
@@ -476,9 +468,25 @@ private fun PageColumn(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
+        content = content
+    )
+}
+
+/**
+ * Slide container that does not scroll: the glass card takes the height left between the text and the
+ * button bar (weight), so it is never cut by the screen edge. The bottom gap keeps it above the bar.
+ */
+@Composable
+private fun FillColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content
     )
 }
