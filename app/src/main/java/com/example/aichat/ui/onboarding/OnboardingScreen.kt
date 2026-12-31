@@ -5,8 +5,13 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -28,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -54,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -61,6 +68,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -86,7 +94,11 @@ import com.example.aichat.ui.screens.ChoiceRow
 import com.example.aichat.ui.screens.SettingLabel
 import com.example.aichat.ui.screens.SwitchRow
 import com.example.aichat.ui.theme.HackedFontFamily
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.sin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -167,25 +179,18 @@ private fun OnboardingContent(onFinish: (openAddApi: Boolean) -> Unit) {
 
             // Bottom bar (always visible, outside the pager): dots, then «Назад» (slides 2–5) and the main button.
             Column(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PageDots(current = page, count = PAGE_COUNT)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (page > 0) {
-                        SecondaryButton("Назад", Modifier.weight(0.35f)) {
-                            scope.launch { pagerState.animateScrollToPage(page - 1) }
-                        }
-                    }
-                    if (page < last) {
-                        PrimaryButton("Далее", Modifier.weight(if (page > 0) 0.65f else 1f)) {
-                            scope.launch { pagerState.animateScrollToPage(page + 1) }
-                        }
-                    } else {
-                        PrimaryButton("Начать", Modifier.weight(0.65f)) { onFinish(false) }
-                    }
-                }
+                BottomButtons(
+                    page = page,
+                    last = last,
+                    onBack = { if (page > 0) scope.launch { pagerState.animateScrollToPage(page - 1) } },
+                    onNext = { if (page < last) scope.launch { pagerState.animateScrollToPage(page + 1) } },
+                    onStart = { onFinish(false) }
+                )
             }
         }
     }
@@ -193,13 +198,36 @@ private fun OnboardingContent(onFinish: (openAddApi: Boolean) -> Unit) {
 
 // ---------- Slides ----------
 
-/** Slide 1: app icon. Only the node ring rotates and stretches; the centre node stays. Runs only while this slide is active. */
+private const val SPHERE_COUNT = 6
+private val SPHERE_LABELS = listOf("GRK", "GPT", "LLA", "GRQ", "DSK", "ANT")
+private val SPHERE_D = 40.dp
+private val SPHERE_RING_R = 88.dp
+private const val STEP_MS = 600
+private const val PAUSE_MS = 1100L
+
+/** True when system animations are off (animator duration scale 0): the hero then stays still. */
+private fun reducedMotion(context: Context): Boolean = try {
+    android.provider.Settings.Global.getFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f
+    ) == 0f
+} catch (e: Exception) {
+    false
+}
+
+/**
+ * Slide 1: neuro-hub icon with six spheres on a ring; one sphere is active at a time (larger, with its monogram).
+ * The animation runs only while this slide is shown, and not at all with reduced motion.
+ */
 @Composable
 private fun PageHero(active: Boolean) {
+    val context = LocalContext.current
+    val reduced = remember { reducedMotion(context) }
     PageColumn {
         Spacer(Modifier.height(24.dp))
-        // Keyed by `active`: when the slide leaves, the animated branch leaves composition and its transitions stop.
-        if (active) HeroAnimated() else HeroLayers(scale = 1f, glowAlpha = 1f, orbitAngle = 0f, stretch = 1f)
+        // Keyed by `active`: when the slide leaves, the carousel leaves composition and its coroutines stop.
+        if (active && !reduced) HeroCarousel() else HeroStatic()
         Spacer(Modifier.height(8.dp))
         Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 36.sp, textAlign = TextAlign.Center)
         Text(
@@ -211,78 +239,139 @@ private fun PageHero(active: Boolean) {
     }
 }
 
-/**
- * Animated values: whole-icon pulse 0.96↔1.04 (3 s), glow breathing 0.85↔1.0 (3 s),
- * node ring rotation 360° in 16 s (even speed), node ring stretch 0.97↔1.03 (2.6 s).
- */
+/** Carousel: every 1.7 s the group turns by 60° (600 ms), then the next sphere is active and pauses (1.1 s). */
 @Composable
-private fun HeroAnimated() {
+private fun HeroCarousel() {
+    val group = remember { Animatable(0f) }
+    val level = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
+    val labelAlpha = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
     val transition = rememberInfiniteTransition(label = "hero")
-    val scale by transition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "heroScale"
-    )
-    val glowAlpha by transition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "heroGlow"
-    )
-    val orbit by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing)),
-        label = "heroOrbit"
-    )
-    val stretch by transition.animateFloat(
+    val pulse = transition.animateFloat(
         initialValue = 0.97f,
         targetValue = 1.03f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "heroStretch"
+        animationSpec = infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "heroPulse"
     )
-    HeroLayers(scale = scale, glowAlpha = glowAlpha, orbitAngle = orbit, stretch = stretch)
+    LaunchedEffect(Unit) {
+        delay(400)
+        var current = 0
+        while (true) {
+            val next = (current + 1) % SPHERE_COUNT
+            coroutineScope {
+                // The group turns so that sphere `next` reaches the top; the group angle is -60 * step.
+                launch { group.animateTo(-60f * (current + 1), tween(STEP_MS, easing = FastOutSlowInEasing)) }
+                launch { level[current].animateTo(0f, tween(300)) }
+                launch { labelAlpha[current].animateTo(0f, tween(200)) }
+                launch { level[next].animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 300f)) }
+                launch { labelAlpha[next].animateTo(1f, tween(180)) }
+            }
+            // A full turn (-360°) looks the same as 0°, so the angle is reset to avoid growing without limit.
+            if (next == 0) group.snapTo(0f)
+            current = next
+            delay(PAUSE_MS)
+        }
+    }
+    HeroScene(group, level, labelAlpha) { pulse.value }
+}
+
+/** Reduced motion or slide not active: the same picture, first sphere active, nothing moves. */
+@Composable
+private fun HeroStatic() {
+    val group = remember { Animatable(0f) }
+    val level = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
+    val labelAlpha = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
+    HeroScene(group, level, labelAlpha) { 1f }
 }
 
 /**
- * Icon stack: soft radial glow (Compose gradient, no blur) → rotating node ring (`ic_hub_ring`) → static centre
- * node (`ic_hub_center`). Rotation, scale and alpha go through graphicsLayer, so no recomposition per frame.
+ * Hero picture: soft glow, centre node (pulses), and the ring of six spheres. The ring group rotates through
+ * graphicsLayer; each label counter-rotates so the monogram stays upright. Values are read in draw, not in composition.
  */
 @Composable
-private fun HeroLayers(scale: Float, glowAlpha: Float, orbitAngle: Float, stretch: Float) {
+private fun HeroScene(
+    group: Animatable<Float, AnimationVector1D>,
+    level: List<Animatable<Float, AnimationVector1D>>,
+    labelAlpha: List<Animatable<Float, AnimationVector1D>>,
+    pulse: () -> Float
+) {
     val glowBrush = remember { Brush.radialGradient(listOf(Color(0x5514B8A6), Color.Transparent)) }
+    val haloBrush = remember { Brush.radialGradient(listOf(Color(0x9914B8A6), Color.Transparent)) }
+    val sphereBrush = remember { Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))) }
     Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(240.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    alpha = glowAlpha
-                }
-                .background(glowBrush, CircleShape)
-        )
-        Image(
-            painter = painterResource(R.drawable.ic_hub_ring),
-            contentDescription = null,
-            modifier = Modifier
-                .size(180.dp)
-                .graphicsLayer {
-                    rotationZ = orbitAngle
-                    scaleX = scale * stretch
-                    scaleY = scale * stretch
-                }
-        )
+        Box(Modifier.size(240.dp).background(glowBrush, CircleShape))
         Image(
             painter = painterResource(R.drawable.ic_hub_center),
             contentDescription = null,
             modifier = Modifier
                 .size(180.dp)
                 .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    val p = pulse()
+                    scaleX = p
+                    scaleY = p
                 }
+        )
+        Box(
+            Modifier.size(240.dp).graphicsLayer { rotationZ = group.value },
+            contentAlignment = Alignment.Center
+        ) {
+            for (i in 0 until SPHERE_COUNT) {
+                // Sphere i starts at -90° + 60°·i (i = 0 at the top, then clockwise).
+                val angle = Math.toRadians(-90.0 + 60.0 * i)
+                val cx = (SPHERE_RING_R.value * cos(angle)).dp
+                val cy = (SPHERE_RING_R.value * sin(angle)).dp
+                HeroSphere(SPHERE_LABELS[i], cx, cy, level[i], labelAlpha[i], group, haloBrush, sphereBrush)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroSphere(
+    label: String,
+    cx: Dp,
+    cy: Dp,
+    level: Animatable<Float, AnimationVector1D>,
+    labelAlpha: Animatable<Float, AnimationVector1D>,
+    group: Animatable<Float, AnimationVector1D>,
+    haloBrush: Brush,
+    sphereBrush: Brush
+) {
+    // Soft halo behind the active sphere (gradient only, no blur).
+    Box(
+        Modifier
+            .offset(cx, cy)
+            .size(SPHERE_D * 1.6f)
+            .graphicsLayer { alpha = level.value.coerceIn(0f, 1f) }
+            .background(haloBrush, CircleShape)
+    )
+    Box(
+        Modifier
+            .offset(cx, cy)
+            .size(SPHERE_D)
+            .graphicsLayer {
+                // Inactive 0.88, active 1.12 (the spring may overshoot a little).
+                val s = 0.88f + 0.24f * level.value
+                scaleX = s
+                scaleY = s
+            }
+            .clip(CircleShape)
+            .background(sphereBrush)
+            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            modifier = Modifier.graphicsLayer {
+                alpha = labelAlpha.value.coerceIn(0f, 1f)
+                rotationZ = -group.value
+            },
+            color = Color.White,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -753,6 +842,43 @@ private fun SecondaryButton(text: String, modifier: Modifier, onClick: () -> Uni
             fontWeight = FontWeight.SemiBold,
             color = if (dark) Color(0xFFC7CDD6) else Color(0xFF4B5563)
         )
+    }
+}
+
+private val BACK_W = 116.dp
+
+/**
+ * Bottom button row. «Назад» grows from 0 to BACK_W (spring) and fades in after 80 ms; the main button takes the
+ * rest of the width (weight). The text «Далее» / «Начать» crossfades without changing the button's size or shape.
+ */
+@Composable
+private fun BottomButtons(page: Int, last: Int, onBack: () -> Unit, onNext: () -> Unit, onStart: () -> Unit) {
+    val showBack = page > 0
+    val backSpring = spring<Dp>(dampingRatio = 0.8f, stiffness = 400f)
+    val backWidth by animateDpAsState(if (showBack) BACK_W else 0.dp, animationSpec = backSpring, label = "backWidth")
+    val backGap by animateDpAsState(if (showBack) 12.dp else 0.dp, animationSpec = backSpring, label = "backGap")
+    val backAlpha by animateFloatAsState(
+        targetValue = if (showBack) 1f else 0f,
+        animationSpec = tween(200, delayMillis = if (showBack) 80 else 0),
+        label = "backAlpha"
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(backWidth).height(48.dp).clipToBounds()) {
+            SecondaryButton("Назад", Modifier.width(BACK_W).graphicsLayer { alpha = backAlpha }, onBack)
+        }
+        Spacer(Modifier.width(backGap))
+        Crossfade(
+            targetState = page < last,
+            modifier = Modifier.weight(1f),
+            animationSpec = tween(180),
+            label = "mainButton"
+        ) { notLast ->
+            if (notLast) {
+                PrimaryButton("Далее", Modifier.fillMaxWidth(), onNext)
+            } else {
+                PrimaryButton("Начать", Modifier.fillMaxWidth(), onStart)
+            }
+        }
     }
 }
 
