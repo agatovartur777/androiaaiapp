@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -251,11 +252,12 @@ private fun HeroCarousel() {
     val level = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
     val labelAlpha = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
     val transition = rememberInfiniteTransition(label = "hero")
-    val pulse = transition.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.03f,
-        animationSpec = infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "heroPulse"
+    // Hub breathing: 0 → 1 → 0 in 3 s (1.5 s each way), synced with the same carousel cycle.
+    val breath = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "heroBreath"
     )
     LaunchedEffect(Unit) {
         delay(400)
@@ -276,7 +278,7 @@ private fun HeroCarousel() {
             delay(PAUSE_MS)
         }
     }
-    HeroScene(group, level, labelAlpha) { pulse.value }
+    HeroScene(group, level, labelAlpha) { breath.value }
 }
 
 /** Reduced motion or slide not active: the same picture, first sphere active, nothing moves. */
@@ -285,7 +287,8 @@ private fun HeroStatic() {
     val group = remember { Animatable(0f) }
     val level = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
     val labelAlpha = remember { List(SPHERE_COUNT) { Animatable(if (it == 0) 1f else 0f) } }
-    HeroScene(group, level, labelAlpha) { 1f }
+    // Reduced motion: the middle of the breathing range (scale 1.00, alpha 0.93), no movement.
+    HeroScene(group, level, labelAlpha) { 0.5f }
 }
 
 /**
@@ -297,7 +300,7 @@ private fun HeroScene(
     group: Animatable<Float, AnimationVector1D>,
     level: List<Animatable<Float, AnimationVector1D>>,
     labelAlpha: List<Animatable<Float, AnimationVector1D>>,
-    pulse: () -> Float
+    breath: () -> Float
 ) {
     val glowBrush = remember { Brush.radialGradient(listOf(Color(0x5514B8A6), Color.Transparent)) }
     val haloBrush = remember { Brush.radialGradient(listOf(Color(0x9914B8A6), Color.Transparent)) }
@@ -312,9 +315,10 @@ private fun HeroScene(
         ) {
             Canvas(Modifier.size(240.dp)) {
                 for (i in 0 until SPHERE_COUNT) {
+                    // Active line a little brighter; inactive ones softer. The glow is the same path, wider and faint.
                     val a = level[i].value.coerceIn(0f, 1f)
-                    drawPath(lines.paths[i], color = Color.White, alpha = 0.06f + 0.10f * a, style = lines.glow)
-                    drawPath(lines.paths[i], color = Color.White, alpha = 0.35f + 0.5f * a, style = lines.thin)
+                    drawPath(lines.paths[i], brush = lines.brushes[i], alpha = 0.22f + 0.08f * a, style = lines.glow)
+                    drawPath(lines.paths[i], brush = lines.brushes[i], alpha = 0.55f + 0.40f * a, style = lines.line)
                 }
             }
             for (i in 0 until SPHERE_COUNT) {
@@ -325,36 +329,69 @@ private fun HeroScene(
                 HeroSphere(SPHERE_LABELS[i], cx, cy, level[i], labelAlpha[i], group, haloBrush, sphereBrush)
             }
         }
-        // Centre node on top: the connecting lines start from under it.
-        Image(
-            painter = painterResource(R.drawable.ic_hub_center),
-            contentDescription = null,
-            modifier = Modifier
+        // Centre node on top: the connecting lines start from under it. It breathes (scale and alpha) and carries
+        // the small «HUB» label. The label is not in the rotating group, so it stays upright and centred.
+        Box(
+            Modifier
                 .size(180.dp)
                 .graphicsLayer {
-                    val p = pulse()
-                    scaleX = p
-                    scaleY = p
-                }
-        )
+                    val t = breath()
+                    val sc = 0.94f + 0.12f * t
+                    scaleX = sc
+                    scaleY = sc
+                    alpha = 0.85f + 0.15f * t
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_hub_center),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize()
+            )
+            Text(
+                "HUB",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp,
+                color = Color(0xFF0F766E).copy(alpha = 0.5f),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
 /** Geometry and strokes of the connecting lines, built once per density (not in onDraw). */
-private class HeroLines(val paths: List<Path>, val thin: Stroke, val glow: Stroke)
+private class HeroLines(val paths: List<Path>, val brushes: List<Brush>, val line: Stroke, val glow: Stroke)
 
 @Composable
 private fun rememberHeroLines(): HeroLines {
     val density = LocalDensity.current
     return remember(density) {
         with(density) {
+            val r = SPHERE_RING_R.toPx()
+            val c = 120.dp.toPx()
             HeroLines(
-                paths = buildHeroPaths(SPHERE_RING_R.toPx(), 120.dp.toPx(), 9.dp.toPx()),
-                thin = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
-                glow = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                paths = buildHeroPaths(r, c, 8.dp.toPx()),
+                brushes = buildHeroBrushes(r, c),
+                line = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
+                glow = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
             )
         }
     }
+}
+
+/**
+ * One gradient per line, from the centre (almost white, alpha 0.85) to the sphere (teal → blue).
+ * Built once: the brushes are reused in every frame.
+ */
+private fun buildHeroBrushes(r: Float, c: Float): List<Brush> = List(SPHERE_COUNT) { i ->
+    val a = Math.toRadians(-90.0 + 60.0 * i)
+    Brush.linearGradient(
+        colors = listOf(Color.White.copy(alpha = 0.85f), Color(0xFF2ED3B7).copy(alpha = 0.9f), Color(0xFF3B82F6).copy(alpha = 0.8f)),
+        start = Offset(c, c),
+        end = Offset(c + (r * cos(a)).toFloat(), c + (r * sin(a)).toFloat())
+    )
 }
 
 /**
