@@ -35,6 +35,7 @@ fun GlassSurface(
     contentAlignment: Alignment = Alignment.TopStart,
     shape: Shape = RoundedCornerShape(20.dp),
     fill: Color? = null,
+    showHighlight: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = LocalGlassDark.current
@@ -55,7 +56,7 @@ fun GlassSurface(
                 )
                 .clip(shape)
                 .background(surface)
-                .drawBehind { drawRect(highlight) }
+                .drawBehind { if (showHighlight) drawRect(highlight) }
                 .border(1.dp, glassEdgeBrush(dark), shape),
             contentAlignment = contentAlignment,
             content = content
