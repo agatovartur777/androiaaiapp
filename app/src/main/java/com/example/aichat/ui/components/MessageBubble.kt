@@ -49,6 +49,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,6 +73,11 @@ import kotlinx.coroutines.delay
 private val UserBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)
 private val AssistantBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
 
+/** Typing: NO_TYPING means the whole reply is shown. One step per frame, at most ~4 s per reply. */
+private const val NO_TYPING = Int.MAX_VALUE
+private const val TYPE_FRAME_MS = 16L
+private const val TYPE_STEPS_MAX = 250
+
 /**
  * One chat message.
  *
@@ -91,7 +98,9 @@ fun MessageBubble(
     onContinue: () -> Unit = {},
     menuOpen: Boolean = false,
     onToggleMenu: () -> Unit = {},
-    onCloseMenu: () -> Unit = {}
+    onCloseMenu: () -> Unit = {},
+    typeHaptics: Boolean = false,
+    onTypeTick: () -> Unit = {}
 ) {
     val isUser = message.isUser
     val canCopy = !message.isStreaming && message.content.isNotBlank()
@@ -123,15 +132,41 @@ fun MessageBubble(
                     )
                 }
             } else {
-                // One glass container for the whole reply. While the model streams it is a capsule with the
-                // orb and "Размышляет…" (no raw text). When the stream ends it becomes the bubble with the
-                // finished markdown. animateContentSize carries the width and height change, and the markdown
-                // fades in over the same duration, so the plate grows together with the text.
+                // One glass container for the whole reply.
+                // Streaming: a capsule with the orb and "Размышляет…" only: no typing, no haptics, so it is quick.
+                // Finished: the reply is typed out here (adaptive speed, one haptic tick per step when the setting is on),
+                // then the finished markdown fades in. History, stopped and failed replies show at once.
                 val streaming = message.isStreaming
+                val typable = !streaming && message.error == null && !message.stopped && message.content.isNotEmpty()
+                val typedLen = remember { mutableIntStateOf(if (streaming) 0 else NO_TYPING) }
+                val typing by remember(typable) {
+                    derivedStateOf { typable && typedLen.intValue != NO_TYPING }
+                }
+                val typedSource = remember(message.content) {
+                    derivedStateOf { message.content.take(typedLen.intValue) }
+                }
                 val revealMs = if (message.content.length > 1500) 160 else 320
-                val reveal = remember { Animatable(if (streaming) 0f else 1f) }
+                val reveal = remember { Animatable(1f) }
+                var typedOnce by remember { mutableStateOf(false) }
                 LaunchedEffect(streaming) {
-                    if (!streaming) reveal.animateTo(1f, tween(revealMs, easing = FastOutSlowInEasing))
+                    if (streaming || !typable || typedLen.intValue == NO_TYPING) return@LaunchedEffect
+                    val total = message.content.length
+                    // About 16 ms per step, at most ~4 s for any reply; long replies take bigger steps (a bit faster).
+                    val step = maxOf(2, (total + TYPE_STEPS_MAX - 1) / TYPE_STEPS_MAX)
+                    while (typedLen.intValue < total) {
+                        delay(TYPE_FRAME_MS)
+                        typedLen.intValue = minOf(total, typedLen.intValue + step)
+                        if (typeHaptics) onTypeTick()
+                    }
+                    typedLen.intValue = NO_TYPING
+                }
+                LaunchedEffect(typing) {
+                    if (typing) {
+                        typedOnce = true
+                    } else if (typedOnce) {
+                        reveal.snapTo(0f)
+                        reveal.animateTo(1f, tween(revealMs, easing = FastOutSlowInEasing))
+                    }
                 }
                 GlassSurface(
                     modifier = Modifier
@@ -144,10 +179,12 @@ fun MessageBubble(
                     shape = if (streaming) RoundedCornerShape(50) else AssistantBubbleShape,
                     fill = if (streaming) denseGlassFill(LocalGlassDark.current).copy(alpha = 0.78f) else null
                 ) {
-                    if (streaming) {
-                        ThinkingPill()
-                    } else {
-                        Box(
+                    when {
+                        streaming -> ThinkingPill()
+                        typing -> Box(Modifier.padding(12.dp)) {
+                            PlainStreamingText(source = typedSource)
+                        }
+                        else -> Box(
                             Modifier
                                 .clipToBounds()
                                 .graphicsLayer { alpha = reveal.value }
