@@ -63,7 +63,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -203,18 +202,9 @@ fun MessageBubble(
                         }
                     }
                 }
-                // Dense (opaque) reply plate, same colour as the glass it replaces (see aiFill).
-                // Shadow: Material shadowElevation 4 dp, cast by shape (clip = false), as on the user bubble.
-                val bg = backdropBase()
-                val aiFill = when {
-                    LocalGlassDark.current && streaming -> denseGlassFill(true).copy(alpha = 0.78f).compositeOver(bg)
-                    LocalGlassDark.current -> Color.White.copy(alpha = 0.10f).compositeOver(bg)
-                    else -> Color.White.copy(alpha = 0.55f).compositeOver(bg)
-                }
-                Surface(
+                // Glass plate, no shadow, no highlight, no outline. Dark streaming capsule keeps its dense plate.
+                GlassSurface(
                     modifier = Modifier
-                        // Room for the shadow on the left: the list clips everything outside its edge.
-                        .padding(start = 16.dp)
                         .then(
                             if (streaming) Modifier.wrapContentWidth(Alignment.Start)
                             else Modifier.fillMaxWidth(0.86f)
@@ -224,9 +214,10 @@ fun MessageBubble(
                         .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
                         .tapToActivate(canCopy, onToggleMenu),
                     shape = if (streaming) RoundedCornerShape(50) else AssistantBubbleShape,
-                    color = aiFill,
-                    contentColor = LocalGlassContent.current,
-                    shadowElevation = 4.dp
+                    fill = if (streaming && LocalGlassDark.current) denseGlassFill(true).copy(alpha = 0.78f) else null,
+                    showHighlight = false,
+                    shadowOn = false,
+                    showEdge = false
                 ) {
                     when {
                         streaming -> ThinkingPill()
