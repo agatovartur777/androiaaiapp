@@ -134,7 +134,8 @@ private fun inlineText(src: String, linkColor: Color, codeBg: Color): AnnotatedS
 private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
     val dark = LocalGlassDark.current
     val linkColor = if (dark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
-    val codeBg = color.copy(alpha = 0.12f)
+    // Dark: a faint tint behind code. Light: no fill, so code sits on the bubble's own background.
+    val codeBg = if (dark) color.copy(alpha = 0.12f) else Color.Transparent
     when (block) {
         is MdBlock.Heading -> {
             val factor = when (block.level) {
