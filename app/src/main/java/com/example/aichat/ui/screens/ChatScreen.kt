@@ -176,7 +176,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 /**
  * Shown instead of the model chip while no API profile exists. A tap opens the add-API editor (Settings).
  * Same glass look as the model chip; the size is compact.
@@ -215,6 +214,7 @@ private fun NoApiPlate(dense: Boolean, modifier: Modifier = Modifier, onClick: (
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
     onOpenSettings: () -> Unit,
