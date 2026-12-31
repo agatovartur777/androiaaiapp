@@ -474,7 +474,7 @@ fun ChatScreen(
                             // Light theme with the blur: a light veil over the blurred copy (alpha 0.22, inside the 0.15-0.25
                             // header range). Blurred dark text otherwise reads as a grey haze. Dark theme is unchanged.
                             val headerPlate = if (blurPathOn && !LocalGlassDark.current) {
-                                Color.White.copy(alpha = 0.22f)
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.22f)
                             } else {
                                 backdropBase().copy(alpha = if (blurPathOn) 0f else if (LocalGlassDark.current) 0.22f else 0.18f)
                             }
@@ -987,7 +987,7 @@ private fun ChatInputBar(
         // first as a blue layer). API < 31 (no blur): dense fallback plate.
         // Light theme with the blur: a light veil (alpha 0.62, inside the 0.60-0.70 capsule range) so the blurred
         // text does not show as grey. Dark theme keeps alpha 0 with the blur.
-        fill = denseGlassFill(LocalGlassDark.current).copy(
+        fill = (if (LocalGlassDark.current) denseGlassFill(true) else MaterialTheme.colorScheme.surface).copy(
             alpha = when {
                 !blurOn -> 0.92f
                 LocalGlassDark.current -> 0f
