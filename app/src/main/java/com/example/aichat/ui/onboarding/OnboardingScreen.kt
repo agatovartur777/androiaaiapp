@@ -307,13 +307,20 @@ private fun PageHow() {
                 Text("→", fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
                 StepCard("Начать чат", Icons.Filled.Chat, Modifier.weight(1f))
             }
-            ChatMockup()
-            Text(
-                "Ключ не отправляется никуда, кроме выбранного сервиса",
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                color = LocalContentColor.current.copy(alpha = 0.65f)
-            )
+            Spacer(Modifier.height(6.dp))
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ChatMockup()
+                Text(
+                    "Ключ не отправляется никуда, кроме выбранного сервиса",
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    color = LocalContentColor.current.copy(alpha = 0.65f)
+                )
+            }
         }
     )
 }
@@ -476,7 +483,11 @@ private fun PageReady(onAddApi: () -> Unit) {
                         fontSize = 18.sp,
                         textAlign = TextAlign.Center
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
                         Icon(
                             imageVector = Icons.Filled.Lock,
                             contentDescription = null,
@@ -487,7 +498,15 @@ private fun PageReady(onAddApi: () -> Unit) {
                         Text(
                             "Конфиденциально",
                             fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
                             color = LocalContentColor.current.copy(alpha = 0.7f)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = LocalContentColor.current.copy(alpha = 0.7f)
                         )
                     }
                     PrimaryButton("Добавить", Modifier.fillMaxWidth(), onClick = onAddApi)
