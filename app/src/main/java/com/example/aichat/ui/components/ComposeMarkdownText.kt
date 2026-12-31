@@ -217,7 +217,7 @@ private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
         }
 
         is MdBlock.Quote -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Box(Modifier.width(3.dp).fillMaxHeight().background(color.copy(alpha = 0.35f)))
+            Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(color.copy(alpha = 0.35f)))
             Spacer(Modifier.width(10.dp))
             Text(
                 text = inlineText(block.text, linkColor, codeBg),
