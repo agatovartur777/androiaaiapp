@@ -2,6 +2,7 @@ package com.example.aichat.data.settings
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -32,6 +33,9 @@ class UserPreferencesRepository(private val context: Context) {
         val LEGACY_API_KEY = stringPreferencesKey("api_key")
         val LEGACY_BASE_URL = stringPreferencesKey("base_url")
         val LEGACY_MODEL = stringPreferencesKey("model")
+
+        // Onboarding: true once the first-run screens were passed (Start, Skip or Add API).
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
     }
 
     private val json = Json {
@@ -63,6 +67,15 @@ class UserPreferencesRepository(private val context: Context) {
 
     /** All profiles, always non-empty with exactly one active. */
     val providers: Flow<List<ApiProvider>> = context.dataStore.data.map { readProviders(it) }
+
+    /** False until the onboarding is finished once. Null is never emitted here; the UI waits for the first value. */
+    val onboardingDone: Flow<Boolean?> = context.dataStore.data.map { it[Keys.ONBOARDING_DONE] ?: false }
+
+    suspend fun setOnboardingDone() {
+        withContext(Dispatchers.IO) {
+            context.dataStore.edit { prefs -> prefs[Keys.ONBOARDING_DONE] = true }
+        }
+    }
 
     /** The currently active profile. */
     val activeProvider: Flow<ApiProvider> = providers.map { list -> list.first { it.isActive } }
