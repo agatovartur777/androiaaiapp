@@ -37,6 +37,7 @@ fun GlassSurface(
     fill: Color? = null,
     showHighlight: Boolean = true,
     edge: Brush? = null,
+    shadowOn: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val dark = LocalGlassDark.current
@@ -49,11 +50,13 @@ fun GlassSurface(
         Box(
             modifier = modifier
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .shadow(
-                    elevation = 12.dp,
-                    shape = shape,
-                    ambientColor = Color(0x59115E59),
-                    spotColor = Color(0x66042F2E)
+                .then(
+                    if (shadowOn) Modifier.shadow(
+                        elevation = 12.dp,
+                        shape = shape,
+                        ambientColor = Color(0x59115E59),
+                        spotColor = Color(0x66042F2E)
+                    ) else Modifier
                 )
                 .clip(shape)
                 .background(surface)
