@@ -886,7 +886,7 @@ private fun HistoryDrawer(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Chat",
+            "chat",
             fontFamily = HackedFontFamily,
             fontSize = 11.sp,
             color = glass.copy(alpha = 0.4f),
