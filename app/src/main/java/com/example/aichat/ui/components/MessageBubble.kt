@@ -418,7 +418,28 @@ private fun AssistantBody(
  * touches; a drag beyond touch slop cancels it. Activates on release.
  */
 internal fun Modifier.tapToActivate(enabled: Boolean, onActivate: () -> Unit, consume: Boolean = false): Modifier =
-    if (!enabled) this else this.pointerInput(enabled, consume) {
+    if (!enabled) this else if (!consume) this.pointerInput(enabled) {
+        // Main pass: children run first. A child that consumes its tap (the copy button of a code window) is skipped here,
+        // so that tap copies only the code block and does not open the copy-whole-message menu.
+        val slop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+            var inside = true
+            var released = false
+            var upConsumed = false
+            while (!released) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if ((change.position - down.position).getDistance() > slop) {
+                    inside = false
+                    break
+                }
+                released = !change.pressed
+                if (released) upConsumed = change.isConsumed
+            }
+            if (inside && released && !upConsumed && !down.isConsumed) onActivate()
+        }
+    } else this.pointerInput(enabled, consume) {
         val slop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
