@@ -79,6 +79,9 @@ private val AssistantBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd =
 private const val NO_TYPING = Int.MAX_VALUE
 private const val TYPE_FRAME_MS = 16L
 private const val TYPE_STEPS_MAX = 250
+/** Light theme: the AI bubble and the thinking capsule use this fill AND this edge (same colour and alpha). */
+private val LIGHT_BUBBLE_FILL = Color.White.copy(alpha = 0.55f)
+
 /** Fade-in of a finished reply (ms) and the haptic tick period along it. */
 private const val FADE_MS = 300
 private const val REVEAL_TICK_MS = 60L
@@ -204,8 +207,14 @@ fun MessageBubble(
                         .tapToActivate(canCopy, onToggleMenu),
                     shape = if (streaming) RoundedCornerShape(50) else AssistantBubbleShape,
                     // Capsule: dark theme keeps its dense plate; light theme uses the same fill as the bubble (no whitening).
-                    fill = if (streaming && LocalGlassDark.current) denseGlassFill(true).copy(alpha = 0.78f) else null,
-                    // Light: no top sheen, so the bubble has one even background behind text, code and tables.
+                    // Dark: unchanged. Light: one fill and one edge of the same colour and alpha (LIGHT_BUBBLE_FILL), no sheen,
+                    // so nothing inside the bubble is lighter than its frame.
+                    fill = if (LocalGlassDark.current) {
+                        if (streaming) denseGlassFill(true).copy(alpha = 0.78f) else null
+                    } else {
+                        LIGHT_BUBBLE_FILL
+                    },
+                    edge = if (LocalGlassDark.current) null else SolidColor(LIGHT_BUBBLE_FILL),
                     showHighlight = LocalGlassDark.current
                 ) {
                     when {
