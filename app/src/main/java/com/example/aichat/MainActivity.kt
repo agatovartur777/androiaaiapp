@@ -147,7 +147,14 @@ private fun AppRoot() {
                 ) { target ->
                     stateHolder.SaveableStateProvider(target.name) {
                         when (target) {
-                            Screen.Chat -> ChatScreen(onOpenSettings = { screen = Screen.Settings })
+                            Screen.Chat -> ChatScreen(
+                                onOpenSettings = { screen = Screen.Settings },
+                                // «Добавить API» on the chat (no profile yet): same path as the onboarding button.
+                                onAddApi = {
+                                    addApiOnStart = true
+                                    screen = Screen.Settings
+                                }
+                            )
                             Screen.Settings -> SettingsScreen(
                                 onBack = { screen = Screen.Chat },
                                 onOpenAgents = { screen = Screen.Agents },
