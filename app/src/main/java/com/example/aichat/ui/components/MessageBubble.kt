@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -82,8 +83,6 @@ private val AssistantBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd =
 private const val NO_TYPING = Int.MAX_VALUE
 private const val TYPE_FRAME_MS = 16L
 private const val TYPE_STEPS_MAX = 250
-/** Light theme: the AI bubble and the thinking capsule use this fill AND this edge (same colour and alpha). */
-private val LIGHT_BUBBLE_FILL = Color.White.copy(alpha = 0.55f)
 
 /** Fade-in of a finished reply (ms) and the haptic tick period along it. */
 private const val FADE_MS = 300
@@ -204,7 +203,15 @@ fun MessageBubble(
                         }
                     }
                 }
-                GlassSurface(
+                // Dense (opaque) reply plate, same colour as the glass it replaces (see aiFill).
+                // Shadow: Material shadowElevation 4 dp, cast by shape (clip = false), as on the user bubble.
+                val bg = backdropBase()
+                val aiFill = when {
+                    LocalGlassDark.current && streaming -> denseGlassFill(true).copy(alpha = 0.78f).compositeOver(bg)
+                    LocalGlassDark.current -> Color.White.copy(alpha = 0.10f).compositeOver(bg)
+                    else -> Color.White.copy(alpha = 0.55f).compositeOver(bg)
+                }
+                Surface(
                     modifier = Modifier
                         // Room for the shadow on the left: the list clips everything outside its edge.
                         .padding(start = 16.dp)
@@ -217,21 +224,9 @@ fun MessageBubble(
                         .animateContentSize(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
                         .tapToActivate(canCopy, onToggleMenu),
                     shape = if (streaming) RoundedCornerShape(50) else AssistantBubbleShape,
-                    // Capsule: dark theme keeps its dense plate; light theme uses the same fill as the bubble (no whitening).
-                    // Dark: unchanged. Light: one fill and one edge of the same colour and alpha (LIGHT_BUBBLE_FILL), no sheen,
-                    // so nothing inside the bubble is lighter than its frame.
-                    fill = if (LocalGlassDark.current) {
-                        if (streaming) denseGlassFill(true).copy(alpha = 0.78f) else null
-                    } else {
-                        LIGHT_BUBBLE_FILL
-                    },
-                    // No outline around the AI bubble (both themes).
-                    showEdge = false,
-                    showHighlight = LocalGlassDark.current,
-                    // Shadow as on the user's bubble (Material elevation 4 dp, by shape). Cast by an opaque layer of the
-                    // backdrop colour under the glass, so the translucent fill stays clean.
-                    shadowOn = false,
-                    shadowCarrier = backdropBase()
+                    color = aiFill,
+                    contentColor = LocalGlassContent.current,
+                    shadowElevation = 4.dp
                 ) {
                     when {
                         streaming -> ThinkingPill()
