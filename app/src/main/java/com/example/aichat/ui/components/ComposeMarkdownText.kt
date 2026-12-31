@@ -134,8 +134,8 @@ private fun inlineText(src: String, linkColor: Color, codeBg: Color): AnnotatedS
 private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
     val dark = LocalGlassDark.current
     val linkColor = if (dark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
-    // Dark: a faint tint behind code. Light: no fill, so code sits on the bubble's own background.
-    val codeBg = if (dark) color.copy(alpha = 0.12f) else Color.Transparent
+    // No inner fills in either theme: inline code, code blocks and tables sit on the bubble's own background.
+    val codeBg = Color.Transparent
     when (block) {
         is MdBlock.Heading -> {
             val factor = when (block.level) {
@@ -165,7 +165,6 @@ private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(codeBg)
                 .padding(12.dp)
         ) {
             // Code keeps its lines and scrolls sideways instead of wrapping.
