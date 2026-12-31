@@ -523,7 +523,7 @@ private fun rememberHubStyle(): HubStyle {
                 glowMid = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.15f), Color.Transparent), radius = mid),
                 glowInner = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.05f), Color.Transparent), radius = inner),
                 core = Brush.radialGradient(
-                    colorStops = listOf(0f to Color.White, stop to Color.White, 1f to Color.Transparent),
+                    colorStops = *arrayOf<Pair<Float, Color>>(0f to Color.White, stop to Color.White, 1f to Color.Transparent),
                     radius = coreR + edge
                 ),
                 spark = spark
