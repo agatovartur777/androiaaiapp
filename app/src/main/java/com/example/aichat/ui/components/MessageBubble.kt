@@ -8,9 +8,14 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +31,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,15 +48,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -87,12 +94,6 @@ fun MessageBubble(
     onCloseMenu: () -> Unit = {}
 ) {
     val isUser = message.isUser
-    val streamingNow = rememberUpdatedState(message.isStreaming)
-    val displayedNow = rememberUpdatedState(displayed)
-    // Changes only when the waiting state flips, not on every typing tick.
-    val waiting by remember {
-        derivedStateOf { streamingNow.value && displayedNow.value?.value.isNullOrEmpty() }
-    }
     val canCopy = !message.isStreaming && message.content.isNotBlank()
 
     Column(
@@ -122,14 +123,34 @@ fun MessageBubble(
                     )
                 }
             } else {
-                // Instant switch between the orb and the bubble (no Crossfade: both would sit in the layout at once).
-                run { val isWaiting = waiting
-                    if (isWaiting) {
-                        WaitingOrb()
+                // One glass container for the whole reply. While the model streams it is a capsule with the
+                // orb and "Размышляет…" (no raw text). When the stream ends it becomes the bubble with the
+                // finished markdown. animateContentSize carries the width and height change, and the markdown
+                // fades in over the same duration, so the plate grows together with the text.
+                val streaming = message.isStreaming
+                val revealMs = if (message.content.length > 1500) 160 else 320
+                val reveal = remember { Animatable(if (streaming) 0f else 1f) }
+                LaunchedEffect(streaming) {
+                    if (!streaming) reveal.animateTo(1f, tween(revealMs, easing = FastOutSlowInEasing))
+                }
+                GlassSurface(
+                    modifier = Modifier
+                        .then(
+                            if (streaming) Modifier.wrapContentWidth(Alignment.Start)
+                            else Modifier.fillMaxWidth(0.86f)
+                        )
+                        .animateContentSize(tween(revealMs, easing = FastOutSlowInEasing))
+                        .tapToActivate(canCopy, onToggleMenu),
+                    shape = if (streaming) RoundedCornerShape(50) else AssistantBubbleShape,
+                    fill = if (streaming) denseGlassFill(LocalGlassDark.current).copy(alpha = 0.78f) else null
+                ) {
+                    if (streaming) {
+                        ThinkingPill()
                     } else {
-                        GlassSurface(
-                            modifier = Modifier.fillMaxWidth(0.86f).tapToActivate(canCopy, onToggleMenu),
-                            shape = AssistantBubbleShape
+                        Box(
+                            Modifier
+                                .clipToBounds()
+                                .graphicsLayer { alpha = reveal.value }
                         ) {
                             AssistantBody(message, displayed, showRetry, onRetry, showContinue, onContinue)
                         }
@@ -212,6 +233,22 @@ private fun CopyPlate(text: String, onDismiss: () -> Unit) {
             if (copied) "Скопировано" else "Копировать",
             style = MaterialTheme.typography.labelLarge,
             color = glass
+        )
+    }
+}
+
+/** Capsule shown while the model streams: the existing WaitingOrb and the "Размышляет…" text. */
+@Composable
+private fun ThinkingPill() {
+    Row(
+        modifier = Modifier.padding(end = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WaitingOrb()
+        Text(
+            text = "Размышляет…",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
