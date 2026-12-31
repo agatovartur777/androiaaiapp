@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -39,12 +40,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,6 +76,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.aichat.AiChatApplication
@@ -84,6 +90,7 @@ import com.example.aichat.ui.screens.ChoiceRow
 import com.example.aichat.ui.screens.SettingLabel
 import com.example.aichat.ui.screens.SwitchRow
 import com.example.aichat.ui.theme.HackedFontFamily
+import kotlin.math.floor
 import kotlinx.coroutines.launch
 
 /**
@@ -118,6 +125,9 @@ private val SERVICES = listOf(
 private val PrimaryBrush = Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
 
 private val CardShape = RoundedCornerShape(20.dp)
+
+/** One row of the Base URL list on slide 4, including its divider. */
+private val BASE_URL_ROW_H = 60.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -359,7 +369,7 @@ private fun PageKeys() {
     }
 }
 
-/** Slide 4: what a Base URL is, and one glass card with the address list that fills the free height. */
+/** Slide 4: what a Base URL is, and one glass card with the address list. Rows are fixed-height. */
 @Composable
 private fun PageBaseUrl() {
     val context = LocalContext.current
@@ -370,29 +380,38 @@ private fun PageBaseUrl() {
             "Base URL — это адрес сервера выбранного ИИ-сервиса. У каждого сервиса он свой. " +
                 "Вставляете адрес в поле Base URL, ключ — в поле API-ключ, и всё готово."
         )
-        GlassSurface(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .clip(CardShape)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-            ) {
-                SERVICES.forEachIndexed { index, service ->
-                    if (index > 0) RowDivider()
-                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                        Text(service.short, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                service.baseUrl,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                            )
-                            PillButton("Скопировать") {
-                                clipboard.setText(AnnotatedString(service.baseUrl))
-                                Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            // Whole rows only: the card height is the number of rows that fit (never a row cut in half).
+            // Longer lists scroll inside the card.
+            val fitRows = floor(maxHeight / BASE_URL_ROW_H).toInt().coerceIn(1, SERVICES.size)
+            GlassSurface(modifier = Modifier.fillMaxWidth().height(BASE_URL_ROW_H * fitRows + 16.dp)) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .clip(CardShape)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    SERVICES.forEachIndexed { index, service ->
+                        Column(Modifier.fillMaxWidth().height(BASE_URL_ROW_H)) {
+                            if (index > 0) RowDivider()
+                            Column(
+                                Modifier.fillMaxWidth().weight(1f),
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(service.short, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        service.baseUrl,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    PillButton("Скопировать") {
+                                        clipboard.setText(AnnotatedString(service.baseUrl))
+                                        Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             }
                         }
                     }
@@ -458,12 +477,13 @@ private fun PageReady(onAddApi: () -> Unit) {
             BodyText("Последние правки в настройках — и можно начинать")
             BodyText("Все настройки можно изменить позже")
         },
+        bottomGap = 24.dp,
         center = {
             GlassSurface(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
+                    Modifier.fillMaxWidth().padding(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         "Добавьте ваш первый API ИИ",
@@ -493,6 +513,7 @@ private fun PageReady(onAddApi: () -> Unit) {
 @Composable
 private fun ZonedColumn(
     top: @Composable ColumnScope.() -> Unit,
+    bottomGap: Dp = 16.dp,
     center: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -508,7 +529,7 @@ private fun ZonedColumn(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 16.dp),
+                .padding(bottom = bottomGap),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = center
@@ -516,65 +537,118 @@ private fun ZonedColumn(
     }
 }
 
-/** Static mock-up of the chat: user bubble, assistant answer, a «thinking» plate with static dots, model chip. */
+/**
+ * Static mock-up of the real chat screen, built from shapes and text (no image assets): header with menu, title and
+ * model pill; a user bubble in the accent mint; an assistant bubble on dark glass; the model chip with a glowing
+ * border; the input capsule with a gradient send button. Colours follow the app palette in both themes.
+ */
 @Composable
 private fun ChatMockup() {
     val glass = LocalGlassContent.current
+    val dark = LocalGlassDark.current
+    val accent = Color(0xFF2ED3B7)
+    val bubbleFill = if (dark) Color(0xFF07111F).copy(alpha = 0.55f) else Color(0xFF102A3C).copy(alpha = 0.85f)
+    val glowEdge = Brush.horizontalGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
     GlassSurface(modifier = Modifier.fillMaxWidth(), shape = CardShape) {
         Column(
             Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 11.sp, color = glass.copy(alpha = 0.7f))
+            // Header: menu, title, model pill with avatar and arrow.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Menu, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                GlassSurface(shape = RoundedCornerShape(50)) {
+                    Row(
+                        Modifier.padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(glowEdge),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text("GorqAI", fontSize = 11.sp)
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            // User bubble, right aligned, accent mint, dark text, small corner bottom-right.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     Modifier
                         .widthIn(max = 220.dp)
-                        .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomEnd = 4.dp, bottomStart = 14.dp))
-                        .background(Color(0xFF0F766E))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp))
+                        .background(accent)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    Text("Привет! Что умеешь?", fontSize = 12.sp, color = Color.White)
+                    Text("привет, что умеешь?", fontSize = 13.sp, color = Color(0xFF07111F))
                 }
             }
+            // Assistant bubble, left aligned, translucent glass, light text, small corner bottom-left.
             Row(Modifier.fillMaxWidth()) {
-                GlassSurface(
-                    modifier = Modifier.widthIn(max = 250.dp),
-                    shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 4.dp)
+                Box(
+                    Modifier
+                        .widthIn(max = 260.dp)
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp))
+                        .background(bubbleFill)
+                        .border(1.dp, glass.copy(alpha = 0.12f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        "Могу писать код, объяснять и отвечать на вопросы. С чего начнём?",
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        "Отвечаю, помогаю писать, учу, перевожу, генерирую идеи, анализирую, решаю задачи.",
+                        fontSize = 13.sp,
+                        color = if (dark) Color(0xFFE6F4F1) else Color(0xFFF2F8FA)
                     )
                 }
             }
-            // Static «thinking» plate: three dots of different strength, no animation.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Model chip: dark pill with a thin teal→blue glowing edge, star on the left, arrow on the right.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(glass.copy(alpha = 0.08f))
-                        .border(1.dp, glass.copy(alpha = 0.14f), RoundedCornerShape(50))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .background(Color(0xFF07111F).copy(alpha = 0.85f))
+                        .border(1.dp, glowEdge, RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(5.dp).clip(CircleShape).background(glass.copy(alpha = 0.9f)))
-                    Box(Modifier.size(5.dp).clip(CircleShape).background(glass.copy(alpha = 0.6f)))
-                    Box(Modifier.size(5.dp).clip(CircleShape).background(glass.copy(alpha = 0.3f)))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Размышляет…", fontSize = 11.sp)
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = accent, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("openai/gpt-oss-120b", fontSize = 11.sp, color = Color(0xFFE6F4F1))
+                    Spacer(Modifier.width(2.dp))
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = Color(0xFFE6F4F1), modifier = Modifier.size(14.dp))
                 }
             }
-            // Model chip, as in the chat bar.
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .border(1.dp, glass.copy(alpha = 0.22f), RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text("openai/gpt-oss-120b ▾", fontSize = 11.sp)
+            // Input capsule: translucent, glowing edge, gradient round send button on the right.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF07111F).copy(alpha = if (dark) 0.35f else 0.10f))
+                        .border(1.dp, glowEdge, RoundedCornerShape(50))
+                        .padding(start = 14.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text("Сообщение ИИ…", fontSize = 13.sp, color = glass.copy(alpha = 0.6f))
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(glowEdge),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
