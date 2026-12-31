@@ -132,15 +132,20 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         loadingProviderId,
         modelsError
     ) { provider, cache, loading, error ->
-        ModelPickerState(
-            providerId = provider.id,
-            providerName = provider.name,
-            selectedModel = normalizeModelId(provider.selectedModel),
-            models = cache[provider.id].orEmpty(),
-            hasLoaded = cache.containsKey(provider.id),
-            isLoadingModels = loading == provider.id,
-            modelsError = error?.takeIf { it.first == provider.id }?.second
-        )
+        if (provider == null) {
+            // No API profile yet: the chat shows the «Добавить API» plate instead of a model.
+            ModelPickerState()
+        } else {
+            ModelPickerState(
+                providerId = provider.id,
+                providerName = provider.name,
+                selectedModel = normalizeModelId(provider.selectedModel),
+                models = cache[provider.id].orEmpty(),
+                hasLoaded = cache.containsKey(provider.id),
+                isLoadingModels = loading == provider.id,
+                modelsError = error?.takeIf { it.first == provider.id }?.second
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ModelPickerState())
 
     private var currentChatId: String? = null
@@ -149,7 +154,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Loads GET /models for the active profile if it is not cached yet. */
     fun ensureModels() {
         viewModelScope.launch {
-            val provider = prefs.activeProvider.first()
+            val provider = prefs.activeProvider.first() ?: return@launch
             if (!modelCache.value.containsKey(provider.id)) refreshModels()
         }
     }
@@ -157,7 +162,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Forces GET /models for the active profile. The network call runs on Dispatchers.IO. */
     fun refreshModels() {
         viewModelScope.launch {
-            val provider = prefs.activeProvider.first()
+            val provider = prefs.activeProvider.first() ?: return@launch
             loadingProviderId.value = provider.id
             modelsError.value = null
             try {
@@ -240,7 +245,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
+        // No API yet: nothing is sent and no network call is made; the user is asked to add one first.
         val provider = prefs.activeProvider.first()
+        if (provider == null) {
+            _state.value = _state.value.copy(error = "Сначала добавьте API")
+            return null
+        }
         val model = normalizeModelId(provider.selectedModel)
         if (model.isEmpty()) {
             _state.value = _state.value.copy(error = "Выберите модель кнопкой над полем ввода")
