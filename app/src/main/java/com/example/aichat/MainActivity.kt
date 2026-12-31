@@ -3,13 +3,17 @@ package com.example.aichat
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -17,21 +21,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.aichat.data.settings.textScale
 import com.example.aichat.ui.components.AppHaptics
 import com.example.aichat.ui.components.LocalTapHaptic
 import com.example.aichat.ui.components.screenEnter
 import com.example.aichat.ui.components.screenExit
+import com.example.aichat.ui.onboarding.OnboardingScreen
 import com.example.aichat.ui.screens.AgentEditorScreen
 import com.example.aichat.ui.screens.AgentsScreen
 import com.example.aichat.ui.screens.ChatScreen
 import com.example.aichat.ui.screens.SettingsScreen
 import com.example.aichat.ui.theme.AiChatTheme
 import com.example.aichat.ui.theme.LocalChatTextScale
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,6 +88,16 @@ private fun AppRoot() {
     // Empty string = a new agent; otherwise the id of the agent being edited.
     var editingAgentId by rememberSaveable { mutableStateOf("") }
 
+    // Onboarding: shown once, until the DataStore flag onboarding_done is true.
+    // onboardingDone == null means the flag is still loading: nothing is drawn, so the chat never flashes.
+    val prefs = remember(context) { (context.applicationContext as AiChatApplication).container.preferences }
+    val onboardingDone by prefs.onboardingDone.collectAsState(initial = null)
+    var onboardingDismissed by rememberSaveable { mutableStateOf(false) }
+    val showOnboarding = onboardingDone == false && !onboardingDismissed
+    // Set by «Добавить API» on the onboarding: Settings opens the add-API editor once.
+    var addApiOnStart by rememberSaveable { mutableStateOf(false) }
+    val appScope = rememberCoroutineScope()
+
     // Tap vibration for every springClickable; respects the «Вибрация при нажатиях» switch.
     val haptics = remember(context) { AppHaptics(context) }
     val tapHapticsOn = ui.tapHaptics
@@ -106,37 +124,52 @@ private fun AppRoot() {
             LocalChatTextScale provides ui.textScale(),
             LocalTapHaptic provides tapHaptic
         ) {
-            val stateHolder = rememberSaveableStateHolder()
-            AnimatedContent(
-                targetState = screen,
-                transitionSpec = {
-                    val forward = targetState.ordinal > initialState.ordinal
-                    screenEnter(forward) togetherWith screenExit(forward)
-                },
-                label = "screenTransition"
-            ) { target ->
-                stateHolder.SaveableStateProvider(target.name) {
-                    when (target) {
-                        Screen.Chat -> ChatScreen(onOpenSettings = { screen = Screen.Settings })
-                        Screen.Settings -> SettingsScreen(
-                            onBack = { screen = Screen.Chat },
-                            onOpenAgents = { screen = Screen.Agents }
-                        )
-                        Screen.Agents -> AgentsScreen(
-                            onBack = { screen = Screen.Settings },
-                            onCreate = {
-                                editingAgentId = ""
-                                screen = Screen.AgentEditor
-                            },
-                            onEdit = { id ->
-                                editingAgentId = id
-                                screen = Screen.AgentEditor
-                            }
-                        )
-                        Screen.AgentEditor -> AgentEditorScreen(
-                            agentId = editingAgentId.takeIf { it.isNotEmpty() },
-                            onDone = { screen = Screen.Agents }
-                        )
+            if (onboardingDone == null) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+            } else if (showOnboarding) {
+                OnboardingScreen(onFinish = { openAddApi ->
+                    onboardingDismissed = true
+                    appScope.launch { prefs.setOnboardingDone() }
+                    if (openAddApi) {
+                        addApiOnStart = true
+                        screen = Screen.Settings
+                    }
+                })
+            } else {
+                val stateHolder = rememberSaveableStateHolder()
+                AnimatedContent(
+                    targetState = screen,
+                    transitionSpec = {
+                        val forward = targetState.ordinal > initialState.ordinal
+                        screenEnter(forward) togetherWith screenExit(forward)
+                    },
+                    label = "screenTransition"
+                ) { target ->
+                    stateHolder.SaveableStateProvider(target.name) {
+                        when (target) {
+                            Screen.Chat -> ChatScreen(onOpenSettings = { screen = Screen.Settings })
+                            Screen.Settings -> SettingsScreen(
+                                onBack = { screen = Screen.Chat },
+                                onOpenAgents = { screen = Screen.Agents },
+                                autoOpenAddApi = addApiOnStart,
+                                onAutoOpenAddApiHandled = { addApiOnStart = false }
+                            )
+                            Screen.Agents -> AgentsScreen(
+                                onBack = { screen = Screen.Settings },
+                                onCreate = {
+                                    editingAgentId = ""
+                                    screen = Screen.AgentEditor
+                                },
+                                onEdit = { id ->
+                                    editingAgentId = id
+                                    screen = Screen.AgentEditor
+                                }
+                            )
+                            Screen.AgentEditor -> AgentEditorScreen(
+                                agentId = editingAgentId.takeIf { it.isNotEmpty() },
+                                onDone = { screen = Screen.Agents }
+                            )
+                        }
                     }
                 }
             }
