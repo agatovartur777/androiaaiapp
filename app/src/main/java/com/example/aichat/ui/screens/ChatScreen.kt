@@ -148,6 +148,7 @@ import androidx.compose.runtime.State
 import com.example.aichat.ui.model.UiMessage
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.sample
@@ -248,6 +249,9 @@ fun ChatScreen(
     // 0 = no blur drawn, 1 = full blur. Animated (fade out during the drawer / shift animation, fade in after it
     // and at start once the layer exists): the blur never switches on or off in one frame.
     val blurFade = remember { Animatable(0f) }
+    // False from the moment the drawer opens or closes until its spring has settled (the chat ribbon is back at 0).
+    // The blur comes back only after that, so the blurred copy always lines up with the sharp list.
+    var drawerSettled by remember { mutableStateOf(true) }
     // Revision of the blur: bumped by the event flow below (scroll / stream / content change, at most every 90 ms,
     // never while a drawer or chat-shift animation runs). Header, capsule and list redraw when it changes.
     var blurTick by remember { mutableStateOf(0) }
@@ -316,18 +320,34 @@ fun ChatScreen(
                 slide != (if (drawerOpen) drawerWidth else 0.dp) || chatShift != (if (drawerOpen) 48.dp else 0.dp)
             }
 
+            // Drawer open / close: the blur layer is re-recorded AT ONCE (no 90 ms throttle) at the open and at the settle.
+            // Opening: blur fades out at once. Closing: the blur comes back only after the spring has settled (~480 ms),
+            // so it never sits over a list that is still moving. No settle wait at start (drawerSettled starts true).
+            LaunchedEffect(Unit) {
+                snapshotFlow { drawerOpen }.collectLatest { open ->
+                    blurTick++
+                    if (open) {
+                        drawerSettled = false
+                    } else if (!drawerSettled) {
+                        delay(480L)
+                        drawerSettled = true
+                        blurTick++
+                    }
+                }
+            }
+
             // Blur fade: on = a layer exists (first revision) and no drawer / shift animation runs.
             // collectLatest restarts the fade if the state flips mid-way, so there is no hard switch.
             LaunchedEffect(blurPathOn) {
                 if (!blurPathOn) return@LaunchedEffect
                 // Target state, not the animated position: a spring overshoot used to flip the blur on and off.
-                snapshotFlow { !drawerOpen }
+                snapshotFlow { !drawerOpen && drawerSettled }
                     .distinctUntilChanged()
                     .collectLatest { on ->
                         blurFade.animateTo(
                             targetValue = if (on) 1f else 0f,
                             animationSpec = tween(
-                                durationMillis = if (on) 280 else 200,
+                                durationMillis = if (on) 280 else 120,
                                 easing = FastOutSlowInEasing
                             )
                         )
