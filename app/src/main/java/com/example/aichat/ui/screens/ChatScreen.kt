@@ -471,12 +471,12 @@ fun ChatScreen(
                             // list clipped to the header's own area and drawn UNDER the bar; the bar content is drawn last, sharp.
                             // API 31+: no tinted plate at all (the blurred copy already carries the backdrop; the plate
                             // showed as a blue flash before the blur). API < 31 keeps the plate as the only fallback.
-                            // Light theme with the blur: a light veil over the blurred copy (alpha 0.22, inside the 0.15-0.25
-                            // header range). Blurred dark text otherwise reads as a grey haze. Dark theme is unchanged.
-                            val headerPlate = if (blurPathOn && !LocalGlassDark.current) {
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.22f)
+                            // API 31+: no plate in either theme. Only the blurred copy shows (light or dark), the mask fades it.
+                            // API < 31 (no blur): the translucent fallback plate.
+                            val headerPlate = if (blurPathOn) {
+                                Color.Transparent
                             } else {
-                                backdropBase().copy(alpha = if (blurPathOn) 0f else if (LocalGlassDark.current) 0.22f else 0.18f)
+                                backdropBase().copy(alpha = if (LocalGlassDark.current) 0.22f else 0.18f)
                             }
                             Box(
                                 Modifier
