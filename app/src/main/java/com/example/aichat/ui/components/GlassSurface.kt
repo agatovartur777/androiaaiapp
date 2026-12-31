@@ -15,8 +15,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
@@ -46,7 +46,8 @@ fun GlassSurface(
     shadowOn: Boolean = true,
     // Soft shadow outside the shape only (rings, no fill underneath): nothing shows through a translucent fill.
     halo: Boolean = false,
-    haloRadius: Dp = 18.dp,
+    // Shadow corner radii in dp: topStart, topEnd, bottomEnd, bottomStart.
+    haloRadii: List<Dp> = List(4) { 18.dp },
     // Outline (1 dp edge) of the panel. Off for the AI bubble.
     showEdge: Boolean = true,
     content: @Composable BoxScope.() -> Unit
@@ -61,7 +62,7 @@ fun GlassSurface(
         Box(
             modifier = modifier
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .then(if (halo) Modifier.drawBehind { drawSoftHalo(haloRadius.toPx(), dark) } else Modifier)
+                .then(if (halo) Modifier.drawBehind { drawSoftHalo(haloRadii.map { it.toPx() }, dark) } else Modifier)
                 .then(
                     if (shadowOn) Modifier.shadow(
                         elevation = 12.dp,
@@ -103,27 +104,32 @@ fun denseGlassFill(dark: Boolean): Color =
     if (dark) NightMid.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f)
 
 /**
- * Soft shadow drawn OUTSIDE the shape, from the edge outwards: 24 thin concentric rings (no gap, no offset),
- * each one a stroke outside the shape, with a cubic fall-off of alpha. No ring lies inside the shape, so the
- * translucent fill never shows a tint, and the fall-off has no visible steps or hard boundary.
+ * Soft shadow drawn OUTSIDE the shape, all around: 24 thin rounded-rect strokes (no gap, no offset), each one
+ * outside the shape, growing outwards. The corner radii follow the shape (topStart, topEnd, bottomEnd,
+ * bottomStart), so the shadow hugs the rounded corners too. Alpha falls off with a cubic curve.
  * Light: teal shadow, peak alpha 0.16. Dark: black shadow, peak alpha 0.40.
  */
-private fun DrawScope.drawSoftHalo(radius: Float, dark: Boolean) {
+private fun DrawScope.drawSoftHalo(radii: List<Float>, dark: Boolean) {
     val base = if (dark) Color.Black else Color(0xFF115E59)
     val peak = if (dark) 0.40f else 0.16f
     val rings = 24
     val spread = 16.dp.toPx()
     val step = spread / rings
     for (i in 0 until rings) {
-        val center = i * step + step / 2f
+        val c = i * step + step / 2f
         val t = (i + 0.5f) / rings
         val a = peak * (1f - t) * (1f - t) * (1f - t)
-        drawRoundRect(
-            color = base.copy(alpha = a),
-            topLeft = Offset(-center, -center),
-            size = Size(size.width + 2f * center, size.height + 2f * center),
-            cornerRadius = CornerRadius(radius + center),
-            style = Stroke(width = step)
+        val rr = RoundRect(
+            left = -c,
+            top = -c,
+            right = size.width + c,
+            bottom = size.height + c,
+            topLeftCornerRadius = CornerRadius(radii[0] + c),
+            topRightCornerRadius = CornerRadius(radii[1] + c),
+            bottomRightCornerRadius = CornerRadius(radii[2] + c),
+            bottomLeftCornerRadius = CornerRadius(radii[3] + c)
         )
+        val path = Path().apply { addRoundRect(rr) }
+        drawPath(path, color = base.copy(alpha = a), style = Stroke(width = step))
     }
 }
