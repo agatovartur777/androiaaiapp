@@ -471,7 +471,13 @@ fun ChatScreen(
                             // list clipped to the header's own area and drawn UNDER the bar; the bar content is drawn last, sharp.
                             // API 31+: no tinted plate at all (the blurred copy already carries the backdrop; the plate
                             // showed as a blue flash before the blur). API < 31 keeps the plate as the only fallback.
-                            val headerPlate = backdropBase().copy(alpha = if (blurPathOn) 0f else if (LocalGlassDark.current) 0.22f else 0.18f)
+                            // Light theme with the blur: a light veil over the blurred copy (alpha 0.22, inside the 0.15-0.25
+                            // header range). Blurred dark text otherwise reads as a grey haze. Dark theme is unchanged.
+                            val headerPlate = if (blurPathOn && !LocalGlassDark.current) {
+                                Color.White.copy(alpha = 0.22f)
+                            } else {
+                                backdropBase().copy(alpha = if (blurPathOn) 0f else if (LocalGlassDark.current) 0.22f else 0.18f)
+                            }
                             Box(
                                 Modifier
                                     .align(Alignment.TopCenter)
@@ -979,7 +985,15 @@ private fun ChatInputBar(
         // With the blur behind it the plate is a little more transparent; without blur it stays dense.
         // API 31+: no tinted plate, the blur alone is the background (it fades in on its own; the plate used to show
         // first as a blue layer). API < 31 (no blur): dense fallback plate.
-        fill = denseGlassFill(LocalGlassDark.current).copy(alpha = if (blurOn) 0f else 0.92f)
+        // Light theme with the blur: a light veil (alpha 0.62, inside the 0.60-0.70 capsule range) so the blurred
+        // text does not show as grey. Dark theme keeps alpha 0 with the blur.
+        fill = denseGlassFill(LocalGlassDark.current).copy(
+            alpha = when {
+                !blurOn -> 0.92f
+                LocalGlassDark.current -> 0f
+                else -> 0.62f
+            }
+        )
     ) {
         Row(
             // Field is 56dp tall (Material3 min), button 44dp centred: top/bottom gap 2+6=8dp, right gap 8dp.
