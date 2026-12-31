@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +41,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -278,26 +283,45 @@ private fun HeroLayers(scale: Float, glowAlpha: Float, orbitAngle: Float, stretc
     }
 }
 
-/** Slide 2: how it works. Three equal cards (same width and height), arrows centred vertically. */
+/** Slide 2: how it works. Top: title and text. Centre (scrolls if needed): three steps, a chat mock-up, feature chips. */
 @Composable
 private fun PageHow() {
-    PageColumn {
-        Spacer(Modifier.height(24.dp))
-        SectionTitle("Как это работает")
-        BodyText("Выберите сервис ИИ, вставьте свой API-ключ — и общайтесь. Ключ хранится только на этом устройстве")
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            StepCard("Добавить API", Icons.Filled.Add, Modifier.weight(1f))
-            Text("→", fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
-            StepCard("Выбрать модель", Icons.Filled.Tune, Modifier.weight(1f))
-            Text("→", fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
-            StepCard("Начать чат", Icons.Filled.Chat, Modifier.weight(1f))
+    ZonedColumn(
+        top = {
+            SectionTitle("Как это работает")
+            BodyText("Выберите сервис ИИ, вставьте свой API-ключ — и общайтесь. Ключ хранится только на этом устройстве")
+        },
+        center = {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                StepCard("Добавить API", Icons.Filled.Add, Modifier.weight(1f))
+                Text("→", fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
+                StepCard("Выбрать модель", Icons.Filled.Tune, Modifier.weight(1f))
+                Text("→", fontSize = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.width(14.dp))
+                StepCard("Начать чат", Icons.Filled.Chat, Modifier.weight(1f))
+            }
+            ChatMockup()
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FeatureChip(Icons.Filled.Lock, "Ключ хранится только на устройстве", Modifier.weight(1f))
+                    FeatureChip(Icons.Filled.Layers, "Несколько API-профилей", Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FeatureChip(Icons.Filled.SmartToy, "Агенты и системные промпты", Modifier.weight(1f))
+                    FeatureChip(Icons.Filled.History, "История чатов и поиск", Modifier.weight(1f))
+                }
+            }
+            Text(
+                "Ключ не отправляется никуда, кроме выбранного сервиса",
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                color = LocalContentColor.current.copy(alpha = 0.65f)
+            )
         }
-    }
+    )
 }
 
 /** Slide 3: free key services in one glass card that fills the free height; the list scrolls inside it. */
@@ -394,8 +418,8 @@ private fun BasicSettingsCard() {
             .clip(CardShape)
             .background(glass.copy(alpha = 0.08f))
             .border(1.dp, glass.copy(alpha = 0.14f), CardShape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             "Основные настройки",
@@ -425,38 +449,149 @@ private fun BasicSettingsCard() {
     }
 }
 
-/** Slide 5: ready. The call-to-action card to add the first API comes first, then the basic settings. */
+/** Slide 5: ready. Top: title and subtitles. Centre: the CTA card, then the basic settings (scrolls if needed). */
 @Composable
 private fun PageReady(onAddApi: () -> Unit) {
-    PageColumn {
-        Spacer(Modifier.height(16.dp))
-        SectionTitle("Готово")
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    ZonedColumn(
+        top = {
+            SectionTitle("Готово")
             BodyText("Последние правки в настройках — и можно начинать")
             BodyText("Все настройки можно изменить позже")
+        },
+        center = {
+            GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Добавьте ваш первый API ИИ",
+                        fontFamily = HackedFontFamily,
+                        fontSize = 20.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        "Ключ хранится только на этом устройстве",
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        color = LocalContentColor.current.copy(alpha = 0.7f)
+                    )
+                    PrimaryButton("Добавить", Modifier.fillMaxWidth(), onClick = onAddApi)
+                }
+            }
+            BasicSettingsCard()
         }
-        GlassSurface(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.fillMaxWidth().padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+    )
+}
+
+/**
+ * Slide layout with three zones: a fixed top (title, subtitles), a centre that takes the free height and
+ * scrolls inside when the content is longer, and the bottom button bar, which lives outside the pager.
+ * The centre keeps a 16 dp gap at its end, so the last card can be scrolled fully above the bar.
+ */
+@Composable
+private fun ZonedColumn(
+    top: @Composable ColumnScope.() -> Unit,
+    center: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(start = 24.dp, end = 24.dp, top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        top()
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = center
+        )
+    }
+}
+
+/** Static mock-up of the chat: user bubble, assistant answer, a «thinking» plate with static dots, model chip. */
+@Composable
+private fun ChatMockup() {
+    val glass = LocalGlassContent.current
+    GlassSurface(modifier = Modifier.fillMaxWidth(), shape = CardShape) {
+        Column(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 11.sp, color = glass.copy(alpha = 0.7f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Box(
+                    Modifier
+                        .widthIn(max = 220.dp)
+                        .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomEnd = 4.dp, bottomStart = 14.dp))
+                        .background(Color(0xFF0F766E))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("Привет! Что умеешь?", fontSize = 12.sp, color = Color.White)
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                GlassSurface(
+                    modifier = Modifier.widthIn(max = 250.dp),
+                    shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomEnd = 14.dp, bottomStart = 4.dp)
+                ) {
+                    Text(
+                        "Могу писать код, объяснять и отвечать на вопросы. С чего начнём?",
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            // Static «thinking» plate: three dots of different strength, no animation.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(glass.copy(alpha = 0.08f))
+                        .border(1.dp, glass.copy(alpha = 0.14f), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(glass.copy(alpha = 0.9f)))
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(glass.copy(alpha = 0.6f)))
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(glass.copy(alpha = 0.3f)))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Размышляет…", fontSize = 11.sp)
+                }
+            }
+            // Model chip, as in the chat bar.
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .border(1.dp, glass.copy(alpha = 0.22f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
-                Text(
-                    "Добавьте ваш первый API ИИ",
-                    fontFamily = HackedFontFamily,
-                    fontSize = 20.sp,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    "Ключ хранится только на этом устройстве",
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    color = LocalContentColor.current.copy(alpha = 0.7f)
-                )
-                PrimaryButton("Добавить", Modifier.fillMaxWidth(), onClick = onAddApi)
+                Text("openai/gpt-oss-120b ▾", fontSize = 11.sp)
             }
         }
-        BasicSettingsCard()
+    }
+}
+
+/** Small glass chip with an icon and a short text. Equal height for a neat 2×2 grid. */
+@Composable
+private fun FeatureChip(icon: ImageVector, text: String, modifier: Modifier) {
+    GlassSurface(modifier = modifier.height(60.dp), shape = RoundedCornerShape(16.dp)) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text, fontSize = 12.sp, lineHeight = 15.sp)
+        }
     }
 }
 
