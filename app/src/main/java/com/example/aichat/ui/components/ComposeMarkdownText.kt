@@ -184,7 +184,12 @@ private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
         is MdBlock.Table -> {
             val border = color.copy(alpha = 0.20f)
             // Wide tables scroll sideways inside the bubble (the bubble clips them). Columns keep their width.
-            Column(Modifier.horizontalScroll(rememberScrollState()).border(1.dp, border)) {
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .horizontalScroll(rememberScrollState())
+                    .border(1.dp, border, RoundedCornerShape(12.dp))
+            ) {
                 TableRowView(block.header, true, style, color, linkColor, codeBg, border)
                 block.rows.forEach { row ->
                     TableRowView(row, false, style, color, linkColor, codeBg, border)
