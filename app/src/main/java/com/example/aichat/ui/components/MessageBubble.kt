@@ -204,7 +204,9 @@ fun MessageBubble(
                         .tapToActivate(canCopy, onToggleMenu),
                     shape = if (streaming) RoundedCornerShape(50) else AssistantBubbleShape,
                     // Capsule: dark theme keeps its dense plate; light theme uses the same fill as the bubble (no whitening).
-                    fill = if (streaming && LocalGlassDark.current) denseGlassFill(true).copy(alpha = 0.78f) else null
+                    fill = if (streaming && LocalGlassDark.current) denseGlassFill(true).copy(alpha = 0.78f) else null,
+                    // Light: no top sheen, so the bubble has one even background behind text, code and tables.
+                    showHighlight = LocalGlassDark.current
                 ) {
                     when {
                         streaming -> ThinkingPill()
