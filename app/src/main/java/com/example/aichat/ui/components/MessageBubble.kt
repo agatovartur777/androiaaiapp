@@ -206,6 +206,8 @@ fun MessageBubble(
                 }
                 GlassSurface(
                     modifier = Modifier
+                        // Room for the shadow on the left: the list clips everything outside its edge.
+                        .padding(start = 16.dp)
                         .then(
                             if (streaming) Modifier.wrapContentWidth(Alignment.Start)
                             else Modifier.fillMaxWidth(0.86f)
@@ -230,7 +232,7 @@ fun MessageBubble(
                     // through the translucent fill and tinted the inside.
                     shadowOn = false,
                     halo = true,
-                    haloRadius = if (streaming) 24.dp else 18.dp
+                    haloRadii = if (streaming) List(4) { 24.dp } else listOf(18.dp, 18.dp, 18.dp, 4.dp)
                 ) {
                     when {
                         streaming -> ThinkingPill()
