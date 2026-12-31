@@ -182,7 +182,8 @@ private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
 
         is MdBlock.Table -> {
             val border = color.copy(alpha = 0.20f)
-            Column(Modifier.fillMaxWidth().border(1.dp, border)) {
+            // Wide tables scroll sideways inside the bubble (the bubble clips them). Columns keep their width.
+            Column(Modifier.horizontalScroll(rememberScrollState()).border(1.dp, border)) {
                 TableRowView(block.header, true, style, color, linkColor, codeBg, border)
                 block.rows.forEach { row ->
                     TableRowView(row, false, style, color, linkColor, codeBg, border)
@@ -229,6 +230,9 @@ private fun MarkdownBlockView(block: MdBlock, style: TextStyle, color: Color) {
     }
 }
 
+/** Fixed width of every table cell: columns keep their width and the table scrolls instead of shrinking. */
+private val TABLE_CELL_WIDTH = 150.dp
+
 /**
  * One table row: equal-width cells that wrap, 10 dp padding, 1 dp grid lines drawn by each cell
  * on its right and bottom edge (the table's outer border comes from the parent Column).
@@ -243,11 +247,11 @@ private fun TableRowView(
     codeBg: Color,
     border: Color
 ) {
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    Row(Modifier.height(IntrinsicSize.Min)) {
         cells.forEach { cell ->
             Box(
                 Modifier
-                    .weight(1f)
+                    .width(TABLE_CELL_WIDTH)
                     .fillMaxHeight()
                     .drawBehind {
                         val line = 1.dp.toPx()
