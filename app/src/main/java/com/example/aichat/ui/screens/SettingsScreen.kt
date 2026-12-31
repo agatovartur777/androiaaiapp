@@ -198,6 +198,7 @@ fun SettingsScreen(
                                 }
                             )
                             AgentsEntryButton(onClick = onOpenAgents)
+                            if (providers.isEmpty()) EmptyApiState()
                             providers.forEach { provider ->
                                 ProviderCard(
                                     provider = provider,
@@ -289,6 +290,30 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+}
+
+/** Shown when no API profile has been added yet: a glass plate with a short hint (the add button is above). */
+@Composable
+private fun EmptyApiState() {
+    val glass = LocalGlassContent.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glass.copy(alpha = 0.06f))
+            .border(1.dp, glass.copy(alpha = 0.12f), shape)
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            "Пока нет API. Добавьте первый сервис",
+            style = MaterialTheme.typography.bodyMedium,
+            color = glass.copy(alpha = 0.85f),
+            textAlign = TextAlign.Center
+        )
     }
 }
 
