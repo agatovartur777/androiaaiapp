@@ -40,15 +40,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.HorizontalDivider
@@ -117,17 +113,15 @@ private val SERVICES = listOf(
     ),
     Service("OpenRouter", "OpenRouter", "https://openrouter.ai/keys", "https://openrouter.ai/api/v1"),
     Service("DeepSeek", "DeepSeek", "https://platform.deepseek.com/api_keys", "https://api.deepseek.com/v1"),
-    Service("Mistral", "Mistral", "https://console.mistral.ai/api-keys", "https://api.mistral.ai/v1"),
-    Service("Cerebras", "Cerebras", "https://cloud.cerebras.ai", "https://api.cerebras.ai/v1"),
-    Service("Hugging Face", "Hugging Face", "https://huggingface.co/settings/tokens", "https://router.huggingface.co/v1")
+    Service("Mistral", "Mistral", "https://console.mistral.ai/api-keys", "https://api.mistral.ai/v1")
 )
 
 private val PrimaryBrush = Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
 
 private val CardShape = RoundedCornerShape(20.dp)
 
-/** One row of the Base URL list on slide 4, including its divider. */
-private val BASE_URL_ROW_H = 60.dp
+/** One row of the service lists on slides 3 and 4, including its divider. Same for both slides. */
+private val SERVICE_ROW_H = 76.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -293,7 +287,7 @@ private fun HeroLayers(scale: Float, glowAlpha: Float, orbitAngle: Float, stretc
     }
 }
 
-/** Slide 2: how it works. Top: title and text. Centre (scrolls if needed): three steps, a chat mock-up, feature chips. */
+/** Slide 2: how it works. Top: title and text. Centre (scrolls if needed): three steps, a small chat mock-up, caption. */
 @Composable
 private fun PageHow() {
     ZonedColumn(
@@ -314,16 +308,6 @@ private fun PageHow() {
                 StepCard("Начать чат", Icons.Filled.Chat, Modifier.weight(1f))
             }
             ChatMockup()
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FeatureChip(Icons.Filled.Lock, "Ключ хранится только на устройстве", Modifier.weight(1f))
-                    FeatureChip(Icons.Filled.Layers, "Несколько API-профилей", Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FeatureChip(Icons.Filled.SmartToy, "Агенты и системные промпты", Modifier.weight(1f))
-                    FeatureChip(Icons.Filled.History, "История чатов и поиск", Modifier.weight(1f))
-                }
-            }
             Text(
                 "Ключ не отправляется никуда, кроме выбранного сервиса",
                 fontSize = 12.sp,
@@ -334,34 +318,31 @@ private fun PageHow() {
     )
 }
 
-/** Slide 3: free key services in one glass card that fills the free height; the list scrolls inside it. */
+/**
+ * The glass card for the service lists (slides 3 and 4). Its height is a whole number of rows (SERVICE_ROW_H)
+ * that fit the free height, so no row is cut in half; longer lists scroll inside the card. Same on both slides.
+ */
 @Composable
-private fun PageKeys() {
-    val context = LocalContext.current
-    FillColumn {
-        SectionTitle("Бесплатные ключи")
-        BodyText("Скопируйте ключ и вставьте его в настройках AI Room")
-        GlassSurface(modifier = Modifier.fillMaxWidth().weight(1f)) {
+private fun ServiceListCard(rowContent: @Composable (Service) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val fitRows = floor(maxHeight / SERVICE_ROW_H).toInt().coerceIn(1, SERVICES.size)
+        GlassSurface(modifier = Modifier.fillMaxWidth().height(SERVICE_ROW_H * fitRows + 16.dp)) {
             Column(
                 Modifier
                     .fillMaxSize()
                     .clip(CardShape)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 SERVICES.forEachIndexed { index, service ->
-                    if (index > 0) RowDivider()
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            service.name,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f).padding(end = 8.dp)
-                        )
-                        PillButton("Открыть") { openUrl(context, service.keysUrl) }
+                    Column(Modifier.fillMaxWidth().height(SERVICE_ROW_H)) {
+                        if (index > 0) RowDivider()
+                        Column(
+                            Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            rowContent(service)
+                        }
                     }
                 }
             }
@@ -369,7 +350,28 @@ private fun PageKeys() {
     }
 }
 
-/** Slide 4: what a Base URL is, and one glass card with the address list. Rows are fixed-height. */
+/** Slide 3: free key services. Name on the left, «Открыть» pill on the right. */
+@Composable
+private fun PageKeys() {
+    val context = LocalContext.current
+    FillColumn {
+        SectionTitle("Бесплатные ключи")
+        BodyText("Скопируйте ключ и вставьте его в настройках AI Room")
+        ServiceListCard { service ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    service.name,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                PillButton("Открыть") { openUrl(context, service.keysUrl) }
+            }
+        }
+    }
+}
+
+/** Slide 4: what a Base URL is, and the address list. Name + «Скопировать» on one line, the full URL below it. */
 @Composable
 private fun PageBaseUrl() {
     val context = LocalContext.current
@@ -380,43 +382,26 @@ private fun PageBaseUrl() {
             "Base URL — это адрес сервера выбранного ИИ-сервиса. У каждого сервиса он свой. " +
                 "Вставляете адрес в поле Base URL, ключ — в поле API-ключ, и всё готово."
         )
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            // Whole rows only: the card height is the number of rows that fit (never a row cut in half).
-            // Longer lists scroll inside the card.
-            val fitRows = floor(maxHeight / BASE_URL_ROW_H).toInt().coerceIn(1, SERVICES.size)
-            GlassSurface(modifier = Modifier.fillMaxWidth().height(BASE_URL_ROW_H * fitRows + 16.dp)) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .clip(CardShape)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    SERVICES.forEachIndexed { index, service ->
-                        Column(Modifier.fillMaxWidth().height(BASE_URL_ROW_H)) {
-                            if (index > 0) RowDivider()
-                            Column(
-                                Modifier.fillMaxWidth().weight(1f),
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(service.short, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        service.baseUrl,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                    )
-                                    PillButton("Скопировать") {
-                                        clipboard.setText(AnnotatedString(service.baseUrl))
-                                        Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        }
-                    }
+        ServiceListCard { service ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    service.short,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                PillButton("Скопировать") {
+                    clipboard.setText(AnnotatedString(service.baseUrl))
+                    Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
                 }
             }
+            Text(
+                service.baseUrl,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                lineHeight = 14.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
         }
     }
 }
@@ -468,7 +453,7 @@ private fun BasicSettingsCard() {
     }
 }
 
-/** Slide 5: ready. Top: title and subtitles. Centre: the CTA card, then the basic settings (scrolls if needed). */
+/** Slide 5: ready. Top: title and subtitles. Centre: a compact CTA card, then the basic settings (scrolls if needed). */
 @Composable
 private fun PageReady(onAddApi: () -> Unit) {
     ZonedColumn(
@@ -486,17 +471,25 @@ private fun PageReady(onAddApi: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        "Добавьте ваш первый API ИИ",
+                        "Добавьте первый API",
                         fontFamily = HackedFontFamily,
-                        fontSize = 20.sp,
+                        fontSize = 18.sp,
                         textAlign = TextAlign.Center
                     )
-                    Text(
-                        "Ключ хранится только на этом устройстве",
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                        color = LocalContentColor.current.copy(alpha = 0.7f)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = LocalContentColor.current.copy(alpha = 0.7f)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Конфиденциально",
+                            fontSize = 12.sp,
+                            color = LocalContentColor.current.copy(alpha = 0.7f)
+                        )
+                    }
                     PrimaryButton("Добавить", Modifier.fillMaxWidth(), onClick = onAddApi)
                 }
             }
@@ -538,9 +531,8 @@ private fun ZonedColumn(
 }
 
 /**
- * Static mock-up of the real chat screen, built from shapes and text (no image assets): header with menu, title and
- * model pill; a user bubble in the accent mint; an assistant bubble on dark glass; the model chip with a glowing
- * border; the input capsule with a gradient send button. Colours follow the app palette in both themes.
+ * Small static mock-up of the chat: a mini header (menu, title, provider pill «GorqAI ▾») and two bubbles.
+ * Colours follow the app palette in both themes.
  */
 @Composable
 private fun ChatMockup() {
@@ -548,123 +540,64 @@ private fun ChatMockup() {
     val dark = LocalGlassDark.current
     val accent = Color(0xFF2ED3B7)
     val bubbleFill = if (dark) Color(0xFF07111F).copy(alpha = 0.55f) else Color(0xFF102A3C).copy(alpha = 0.85f)
-    val glowEdge = Brush.horizontalGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
+    val gradient = Brush.horizontalGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB)))
     GlassSurface(modifier = Modifier.fillMaxWidth(), shape = CardShape) {
         Column(
-            Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Header: menu, title, model pill with avatar and arrow.
+            // Mini header: menu, title, provider pill.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Menu, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.Filled.Menu, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 GlassSurface(shape = RoundedCornerShape(50)) {
                     Row(
-                        Modifier.padding(start = 4.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+                        Modifier.padding(start = 3.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(glowEdge),
+                            Modifier.size(16.dp).clip(CircleShape).background(gradient),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(11.dp))
+                            Icon(Icons.Filled.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(10.dp))
                         }
-                        Spacer(Modifier.width(6.dp))
-                        Text("GorqAI", fontSize = 11.sp)
-                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("GorqAI", fontSize = 10.sp)
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(14.dp))
                     }
                 }
             }
-            // User bubble, right aligned, accent mint, dark text, small corner bottom-right.
+            // User bubble, right: mint accent, dark text, small corner bottom-right.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Box(
                     Modifier
-                        .widthIn(max = 220.dp)
-                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp))
+                        .widthIn(max = 200.dp)
+                        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 16.dp))
                         .background(accent)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Text("привет, что умеешь?", fontSize = 13.sp, color = Color(0xFF07111F))
+                    Text("привет, что умеешь? (в десяти словах)", fontSize = 12.sp, color = Color(0xFF07111F))
                 }
             }
-            // Assistant bubble, left aligned, translucent glass, light text, small corner bottom-left.
+            // Assistant bubble, left: dark translucent glass, small corner bottom-left.
             Row(Modifier.fillMaxWidth()) {
+                val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 4.dp)
                 Box(
                     Modifier
-                        .widthIn(max = 260.dp)
-                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp))
+                        .widthIn(max = 240.dp)
+                        .clip(shape)
                         .background(bubbleFill)
-                        .border(1.dp, glass.copy(alpha = 0.12f), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .border(1.dp, glass.copy(alpha = 0.12f), shape)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Text(
                         "Отвечаю, помогаю писать, учу, перевожу, генерирую идеи, анализирую, решаю задачи.",
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = if (dark) Color(0xFFE6F4F1) else Color(0xFFF2F8FA)
                     )
                 }
             }
-            // Model chip: dark pill with a thin teal→blue glowing edge, star on the left, arrow on the right.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF07111F).copy(alpha = 0.85f))
-                        .border(1.dp, glowEdge, RoundedCornerShape(50))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.Star, contentDescription = null, tint = accent, modifier = Modifier.size(12.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("openai/gpt-oss-120b", fontSize = 11.sp, color = Color(0xFFE6F4F1))
-                    Spacer(Modifier.width(2.dp))
-                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = Color(0xFFE6F4F1), modifier = Modifier.size(14.dp))
-                }
-            }
-            // Input capsule: translucent, glowing edge, gradient round send button on the right.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF07111F).copy(alpha = if (dark) 0.35f else 0.10f))
-                        .border(1.dp, glowEdge, RoundedCornerShape(50))
-                        .padding(start = 14.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Text("Сообщение ИИ…", fontSize = 13.sp, color = glass.copy(alpha = 0.6f))
-                }
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(glowEdge),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-    }
-}
-
-/** Small glass chip with an icon and a short text. Equal height for a neat 2×2 grid. */
-@Composable
-private fun FeatureChip(icon: ImageVector, text: String, modifier: Modifier) {
-    GlassSurface(modifier = modifier.height(60.dp), shape = RoundedCornerShape(16.dp)) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(text, fontSize = 12.sp, lineHeight = 15.sp)
         }
     }
 }
