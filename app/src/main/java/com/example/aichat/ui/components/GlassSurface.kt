@@ -44,9 +44,13 @@ fun GlassSurface(
 ) {
     val dark = LocalGlassDark.current
     val surface = fill ?: if (dark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
-    val highlight = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent)
-    )
+    // Brushes are created once per theme (same colours as before), not on every recomposition.
+    val highlight = remember(dark) {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = if (dark) 0.14f else 0.5f), Color.Transparent)
+        )
+    }
+    val defaultEdge = remember(dark) { glassEdgeBrush(dark) }
 
     CompositionLocalProvider(LocalContentColor provides LocalGlassContent.current) {
         Box(
@@ -63,7 +67,7 @@ fun GlassSurface(
                 .clip(shape)
                 .background(surface)
                 .drawBehind { if (showHighlight) drawRect(highlight) }
-                .then(if (showEdge) Modifier.border(1.dp, edge ?: glassEdgeBrush(dark), shape) else Modifier),
+                .then(if (showEdge) Modifier.border(1.dp, edge ?: defaultEdge, shape) else Modifier),
             contentAlignment = contentAlignment,
             content = content
         )

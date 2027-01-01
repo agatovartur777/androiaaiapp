@@ -400,9 +400,7 @@ private fun AddApiButton(onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xFF14B8A6), Color(0xFF2563EB), Color(0xFF3B82F6))
-                )
+                remember { Brush.horizontalGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB), Color(0xFF3B82F6))) }
             )
             .springClickable(onClick = onClick)
             .padding(vertical = 16.dp),
@@ -761,9 +759,7 @@ private fun DataActionButton(label: String, icon: ImageVector, onClick: () -> Un
             .height(52.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xFF3D5A6E), Color(0xFF2B3F52))
-                )
+                remember { Brush.horizontalGradient(listOf(Color(0xFF3D5A6E), Color(0xFF2B3F52))) }
             )
             .springClickable(onClick = onClick),
         horizontalArrangement = Arrangement.Center,
@@ -815,9 +811,7 @@ private fun AgentsEntryButton(onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xFF3D5A6E), Color(0xFF2B3F52))
-                )
+                remember { Brush.horizontalGradient(listOf(Color(0xFF3D5A6E), Color(0xFF2B3F52))) }
             )
             .springClickable(onClick = onClick)
             .padding(vertical = 16.dp),

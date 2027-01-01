@@ -960,9 +960,9 @@ private fun ChatRow(
     val glass = LocalGlassContent.current
     val dark = LocalGlassDark.current
     val accent = if (dark) Color(0xFF5EEAD4) else Color(0xFF0D9488)
-    val activeBrush: Brush = Brush.horizontalGradient(
-        listOf(Color(0x4414B8A6), Color(0x223B82F6))
-    )
+    val activeBrush: Brush = remember {
+        Brush.horizontalGradient(listOf(Color(0x4414B8A6), Color(0x223B82F6)))
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1079,7 +1079,7 @@ private fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .size(56.dp)
             .clip(CircleShape)
-            .background(Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))))
+            .background(remember { Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))) })
             .springClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -1219,7 +1219,7 @@ private fun ChatInputBar(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))))
+                    .background(remember { Brush.linearGradient(listOf(Color(0xFF14B8A6), Color(0xFF2563EB))) })
             ) {
                 Icon(
                     imageVector = if (isStreaming) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
