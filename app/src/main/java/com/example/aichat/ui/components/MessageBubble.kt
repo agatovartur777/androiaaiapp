@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.aichat.ui.model.UiMessage
@@ -284,7 +285,12 @@ fun MessageBubble(
                                     }
                                     .graphicsLayer { alpha = fade.value }
                             ) {
-                                AssistantBody(message, displayed, showRetry, onRetry, showContinue, onContinue)
+                                // With a time line under a plain reply, the body's 12 dp bottom padding is removed,
+                                // so the gap to the time matches the user's bubble (the time line has its own top gap).
+                                AssistantBody(
+                                    message, displayed, showRetry, onRetry, showContinue, onContinue,
+                                    bottomPad = if (timeLabel != null && message.error == null && !showContinue) 0.dp else 12.dp
+                                )
                             }
                         }
                         // Time: only for a finished reply (not while streaming or typing), right-aligned under the text.
@@ -293,7 +299,7 @@ fun MessageBubble(
                                 text = timeLabel,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                                    .padding(start = 12.dp, top = 5.dp, end = 12.dp, bottom = 8.dp),
                                 textAlign = TextAlign.End,
                                 color = Color(0xFF9CA3AF).copy(alpha = 0.5f),
                                 fontSize = 10.sp
@@ -428,9 +434,10 @@ private fun AssistantBody(
     showRetry: Boolean,
     onRetry: () -> Unit,
     showContinue: Boolean = false,
-    onContinue: () -> Unit = {}
+    onContinue: () -> Unit = {},
+    bottomPad: Dp = 12.dp
 ) {
-    Column(Modifier.padding(12.dp)) {
+    Column(Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = bottomPad)) {
         // Streaming: plain Text, never Markdown. Finished: Compose Markdown, once. Instant switch, no Crossfade:
         // a crossfade keeps both layers in the layout, so the bubble grew and overlapped its neighbours.
         if (message.isStreaming) {
