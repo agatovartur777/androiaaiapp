@@ -93,6 +93,19 @@ import com.example.aichat.AiChatApplication
 import com.example.aichat.data.settings.UiSettings
 import com.example.aichat.ui.ChatViewModel
 import com.example.aichat.ui.theme.HackedFontFamily
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.aichat.data.backup.BackupFile
+import com.example.aichat.ui.DataStats
+import com.example.aichat.ui.backupErrorText
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** What the editor dialog is currently editing. */
 private class EditorRequest(val provider: ApiProvider, val isNew: Boolean)
@@ -127,10 +140,28 @@ fun SettingsScreen(
     // Same ChatViewModel instance as the chat screen (activity scope), so clearing history updates the chat too.
     val chatVm: ChatViewModel = viewModel()
     var confirmClear by remember { mutableStateOf(false) }
+    val dataStats by viewModel.dataStats.collectAsStateWithLifecycle()
+    val snackbarState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    // The backup file picked for import, waiting for the user's confirmation.
+    var pendingImport by remember { mutableStateOf<BackupFile?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) scope.launch { snackbarState.showSnackbar(viewModel.exportTo(uri)) }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            viewModel.readBackup(uri)
+                .onSuccess { pendingImport = it }
+                .onFailure { snackbarState.showSnackbar(backupErrorText(it)) }
+        }
+    }
 
     LiquidGlassBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarState) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -229,7 +260,15 @@ fun SettingsScreen(
                         onTextSize = { uiPrefs.setTextSize(it) },
                         onAutoScroll = { uiPrefs.setAutoScroll(it) },
                         onTapHaptics = { uiPrefs.setTapHaptics(it) },
-                        onTypeHaptics = { uiPrefs.setTypeHaptics(it) },
+                        onTypeHaptics = { uiPrefs.setTypeHaptics(it) }
+                    )
+                }
+
+                item(key = "data") {
+                    DataCard(
+                        stats = dataStats,
+                        onExport = { exportLauncher.launch(backupFileName()) },
+                        onImport = { importLauncher.launch(arrayOf("application/json")) },
                         onClearHistory = { confirmClear = true }
                     )
                 }
@@ -260,6 +299,35 @@ fun SettingsScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { confirmClear = false }) { Text("Отмена") }
+                }
+            )
+        }
+
+        pendingImport?.let { file ->
+            AlertDialog(
+                onDismissRequest = { pendingImport = null },
+                title = { Text("Импорт данных") },
+                text = {
+                    Text(
+                        "Импорт заменит текущие чаты, агентов и настройки. " +
+                            "API-ключи для совпадающих провайдеров сохранятся. Продолжить?"
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingImport = null
+                        scope.launch {
+                            val message = if (chatVm.state.value.isStreaming) {
+                                "Дождитесь окончания ответа ИИ и импортируйте снова"
+                            } else {
+                                viewModel.applyBackup(file).also { chatVm.startNewChat() }
+                            }
+                            snackbarState.showSnackbar(message)
+                        }
+                    }) { Text("Импортировать") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingImport = null }) { Text("Отмена") }
                 }
             )
         }
@@ -430,8 +498,7 @@ private fun PreferencesCard(
     onTextSize: (String) -> Unit,
     onAutoScroll: (Boolean) -> Unit,
     onTapHaptics: (Boolean) -> Unit,
-    onTypeHaptics: (Boolean) -> Unit,
-    onClearHistory: () -> Unit
+    onTypeHaptics: (Boolean) -> Unit
 ) {
     val glass = LocalGlassContent.current
     val shape = RoundedCornerShape(20.dp)
@@ -465,17 +532,6 @@ private fun PreferencesCard(
         SwitchRow("Автоскролл при генерации", ui.autoScroll, onAutoScroll)
         SwitchRow("Вибрация при нажатиях", ui.tapHaptics, onTapHaptics)
         SwitchRow("Вибрация во время ответа ИИ", ui.typeHaptics, onTypeHaptics)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                .clickable(onClick = onClearHistory)
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("Очистить историю чатов", color = Color(0xFFEF4444))
-        }
     }
 }
 
@@ -621,6 +677,130 @@ internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> U
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
+
+/**
+ * «ДАННЫЕ»: a glass card after «НАСТРОЙКИ ЧАТА». Subtitle with the counts, JSON export and import,
+ * and clearing the chat history (the confirmation dialog lives in the screen).
+ */
+@Composable
+private fun DataCard(
+    stats: DataStats?,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onClearHistory: () -> Unit
+) {
+    val glass = LocalGlassContent.current
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glass.copy(alpha = 0.08f))
+            .border(1.dp, glass.copy(alpha = 0.14f), shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                "ДАННЫЕ",
+                fontFamily = HackedFontFamily,
+                style = MaterialTheme.typography.titleMedium,
+                color = glass
+            )
+            Text(
+                dataStatsLine(stats),
+                style = MaterialTheme.typography.bodySmall,
+                color = glass.copy(alpha = 0.65f)
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DataActionButton(
+                label = "Экспорт",
+                icon = Icons.Filled.FileUpload,
+                onClick = onExport,
+                modifier = Modifier.weight(1f)
+            )
+            DataActionButton(
+                label = "Импорт",
+                icon = Icons.Filled.FileDownload,
+                onClick = onImport,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Text(
+            "API-ключи не экспортируются",
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall,
+            color = glass.copy(alpha = 0.6f)
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .clickable(onClick = onClearHistory)
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Очистить историю чатов", color = Color(0xFFEF4444))
+        }
+    }
+}
+
+/** One of the two equal buttons in «ДАННЫЕ»: same neutral gradient as «Агенты», 52 dp high, 20 dp radius. */
+@Composable
+private fun DataActionButton(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .height(52.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color(0xFF3D5A6E), Color(0xFF2B3F52))
+                )
+            )
+            .springClickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium
+        )
+    }
+}
+
+/** «N чатов | M сообщений | K агентов», or «пока пусто» when there is nothing yet. */
+private fun dataStatsLine(stats: DataStats?): String = when {
+    stats == null -> ""
+    stats.chats == 0 && stats.messages == 0 && stats.agents == 0 -> "пока пусто"
+    else -> listOf(
+        plural(stats.chats, "чат", "чата", "чатов"),
+        plural(stats.messages, "сообщение", "сообщения", "сообщений"),
+        plural(stats.agents, "агент", "агента", "агентов")
+    ).joinToString(" | ")
+}
+
+/** Russian plural: 1 чат, 2 чата, 5 чатов, 11 чатов, 21 чат. */
+private fun plural(n: Int, one: String, few: String, many: String): String {
+    val mod10 = n % 10
+    val mod100 = n % 100
+    val word = when {
+        mod10 == 1 && mod100 != 11 -> one
+        mod10 in 2..4 && mod100 !in 12..14 -> few
+        else -> many
+    }
+    return "$n $word"
+}
+
+/** Suggested file name for the export: airoom-backup-YYYY-MM-DD.json (local date). */
+private fun backupFileName(): String =
+    "airoom-backup-" + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".json"
 
 /** Neutral (grey-indigo) entry to the agents screen, placed right below «+ Добавить API». */
 @Composable
