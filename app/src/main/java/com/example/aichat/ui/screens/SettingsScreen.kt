@@ -93,6 +93,7 @@ import com.example.aichat.AiChatApplication
 import com.example.aichat.data.settings.UiSettings
 import com.example.aichat.ui.ChatViewModel
 import com.example.aichat.ui.theme.HackedFontFamily
+import com.example.aichat.ui.theme.GlitchFontFamily
 
 /** What the editor dialog is currently editing. */
 private class EditorRequest(val provider: ApiProvider, val isNew: Boolean)
@@ -137,7 +138,7 @@ fun SettingsScreen(
                         Text(
                             "НАСТРОЙКИ",
                             color = glassContent,
-                            fontFamily = HackedFontFamily,
+                            fontFamily = GlitchFontFamily,
                             letterSpacing = 2.sp
                         )
                     },
