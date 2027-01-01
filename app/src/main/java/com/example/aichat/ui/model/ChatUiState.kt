@@ -14,7 +14,9 @@ data class UiMessage(
     val isStreaming: Boolean = false,
     val error: String? = null,
     /** True when the user pressed Stop: the partial answer stays and «Продолжить» is offered. */
-    val stopped: Boolean = false
+    val stopped: Boolean = false,
+    /** Time in millis for the «HH:mm» label; 0 = no label. */
+    val timestamp: Long = 0L
 )
 
 data class ChatUiState(
