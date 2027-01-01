@@ -181,14 +181,14 @@ fun SettingsScreen(
                                     color = glassContent
                                 )
                                 Text(
-                                    "тапни по карточке чтобы выбрать сервис ИИ",
+                                    "выберите провайдера нажатием на карточку",
                                     modifier = Modifier.fillMaxWidth(),
                                     style = MaterialTheme.typography.bodySmall,
                                     textAlign = TextAlign.Center,
                                     color = glassContent.copy(alpha = 0.7f)
                                 )
                                 Text(
-                                    "модель сервиса выбирается в чате над полем ввода ^~^",
+                                    "модель выбирается в чате снизу",
                                     modifier = Modifier.fillMaxWidth(),
                                     style = MaterialTheme.typography.bodySmall,
                                     textAlign = TextAlign.Center,
