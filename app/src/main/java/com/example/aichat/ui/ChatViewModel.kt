@@ -9,6 +9,7 @@ import com.example.aichat.AiChatApplication
 import com.example.aichat.data.model.Chat
 import com.example.aichat.data.model.ChatMessage
 import com.example.aichat.data.model.ChatSearchState
+import com.example.aichat.data.model.firstWords
 import com.example.aichat.data.model.Role
 import com.example.aichat.data.model.StreamEvent
 import com.example.aichat.data.model.normalizeModelId
@@ -292,7 +293,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val target = resolveTarget() ?: return@launch
 
             val chatId = currentChatId
-                ?: repo.createChat(title = text.take(40)).also { currentChatId = it }
+                ?: repo.createChat(title = firstWords(text).take(60)).also { currentChatId = it }
 
             val userMsg = ChatMessage(
                 id = UUID.randomUUID().toString(),
