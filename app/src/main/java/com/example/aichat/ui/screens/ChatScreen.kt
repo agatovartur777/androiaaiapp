@@ -138,6 +138,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -153,6 +154,7 @@ import com.example.aichat.AiChatApplication
 import com.example.aichat.data.model.Chat
 import com.example.aichat.data.model.ChatSearchResult
 import com.example.aichat.data.model.ChatSearchState
+import com.example.aichat.data.model.displayTitle
 import com.example.aichat.ui.ChatViewModel
 import com.example.aichat.ui.components.AppHaptics
 import com.example.aichat.ui.components.AvatarCircle
@@ -971,23 +973,40 @@ private fun ChatRow(
             .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (matchedInTitle) highlightMatch(chat.title, query, accent) else AnnotatedString(chat.title),
-                color = glass,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            // Shown only when a message matched: one line, the match highlighted.
-            if (snippet != null) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val maxPx = with(LocalDensity.current) { maxWidth.toPx() }
+            val measurer = rememberTextMeasurer()
+            val snippetStyle = MaterialTheme.typography.bodySmall
+            val title = displayTitle(chat.title)
+            // The snippet is cut to the real row width around the match, so the matched word stays whole and visible.
+            val shownSnippet = if (snippet == null) null else remember(snippet, query, maxPx, snippetStyle, accent) {
+                fitSnippet(snippet, query) { candidate ->
+                    measurer.measure(
+                        highlightMatch(candidate, query, accent),
+                        style = snippetStyle,
+                        softWrap = false,
+                        maxLines = 1
+                    ).size.width <= maxPx
+                }
+            }
+            Column(Modifier.fillMaxWidth()) {
                 Text(
-                    highlightMatch(snippet, query, accent),
-                    color = glass.copy(alpha = 0.7f),
-                    style = MaterialTheme.typography.bodySmall,
+                    if (matchedInTitle) highlightMatch(title, query, accent) else AnnotatedString(title),
+                    color = glass,
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // Shown only when a message matched: one line, the match highlighted.
+                if (shownSnippet != null) {
+                    Text(
+                        highlightMatch(shownSnippet, query, accent),
+                        color = glass.copy(alpha = 0.7f),
+                        style = snippetStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
         IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
@@ -999,6 +1018,42 @@ private fun ChatRow(
             )
         }
     }
+}
+
+/**
+ * Cuts [snippet] to the row width; [fits] measures a candidate string. The match is kept whole:
+ * first the tail is shortened as far as it fits, then the head. «…» is put back where text was cut
+ * (and kept where the data layer already cut it). Pure function apart from [fits].
+ */
+private fun fitSnippet(snippet: String, query: String, fits: (String) -> Boolean): String {
+    if (fits(snippet)) return snippet
+    val lead = snippet.startsWith("…")
+    val trail = snippet.length > 1 && snippet.endsWith("…")
+    val core = snippet.removePrefix("…").removeSuffix("…")
+    val q = query.trim()
+    val m = if (q.isEmpty()) -1 else core.indexOf(q, ignoreCase = true)
+    val from = m.coerceAtLeast(0)
+    val to = if (m < 0) 0 else m + q.length
+    fun build(l: Int, r: Int): String =
+        (if (l > 0 || lead) "…" else "") + core.substring(l, r) + (if (r < core.length || trail) "…" else "")
+    // 1) the largest end (not before the match) that fits, with the start kept
+    var lo = to
+    var hi = core.length
+    var bestR = -1
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (fits(build(0, mid))) { bestR = mid; lo = mid + 1 } else hi = mid - 1
+    }
+    if (bestR >= 0) return build(0, bestR)
+    // 2) the tail alone is not enough: the smallest start (not after the match) that fits
+    var lo2 = 0
+    var hi2 = from
+    var bestL = -1
+    while (lo2 <= hi2) {
+        val mid = (lo2 + hi2) ushr 1
+        if (fits(build(mid, to))) { bestL = mid; hi2 = mid - 1 } else lo2 = mid + 1
+    }
+    return build(if (bestL >= 0) bestL else from, to)
 }
 
 /** The query inside [text] in the accent colour and SemiBold, case-insensitive. Empty query: plain text. */
