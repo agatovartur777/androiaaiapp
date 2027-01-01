@@ -704,12 +704,16 @@ private fun DataCard(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 "ДАННЫЕ",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
                 fontFamily = HackedFontFamily,
                 style = MaterialTheme.typography.titleMedium,
                 color = glass
             )
             Text(
                 dataStatsLine(stats),
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodySmall,
                 color = glass.copy(alpha = 0.65f)
             )
