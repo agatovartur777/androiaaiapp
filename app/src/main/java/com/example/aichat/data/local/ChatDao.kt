@@ -72,4 +72,24 @@ interface ChatDao {
 
     @Query("DELETE FROM chats")
     suspend fun deleteAllChats()
+
+    /** Every chat, for the backup export. */
+    @Query("SELECT * FROM chats ORDER BY updatedAt DESC")
+    suspend fun getAllChats(): List<ChatEntity>
+
+    /** Every message, for the backup export. */
+    @Query("SELECT * FROM messages ORDER BY createdAt ASC")
+    suspend fun getAllMessages(): List<MessageEntity>
+
+    @Query("SELECT COUNT(*) FROM chats")
+    fun observeChatCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM messages")
+    fun observeMessageCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertChats(chats: List<ChatEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMessages(messages: List<MessageEntity>)
 }
