@@ -168,7 +168,6 @@ import com.example.aichat.ui.components.glassContentForTheme
 import com.example.aichat.ui.components.springClickable
 import com.example.aichat.ui.model.UiMessage
 import com.example.aichat.ui.theme.HackedFontFamily
-import com.example.aichat.ui.theme.GlitchFontFamily
 import java.util.Calendar
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -565,7 +564,7 @@ fun ChatScreen(
                                 Text(
                                     "AI ROOM",
                                     color = glassContent,
-                                    fontFamily = GlitchFontFamily,
+                                    fontFamily = HackedFontFamily,
                                     letterSpacing = 2.sp,
                                     maxLines = 1
                                 )
@@ -796,7 +795,7 @@ private fun HistoryDrawer(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "ИСТОРИЯ",
-                fontFamily = GlitchFontFamily,
+                fontFamily = HackedFontFamily,
                 fontSize = 18.sp,
                 color = glass,
                 maxLines = 1,
