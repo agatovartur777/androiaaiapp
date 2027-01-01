@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.aichat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 97
-        versionName = "2.2.65"
+        versionCode = 98
+        versionName = "2.2.66"
     }
 
     // One permanent debug key for every CI build (committed in app/debug.keystore).
@@ -71,6 +71,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // Downloadable Google Fonts (Unbounded) for the brand font, matches Compose BOM 2024.09.00.
+    implementation("androidx.compose.ui:ui-text-google-fonts:1.7.0")
     implementation("androidx.activity:activity-compose:1.9.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
