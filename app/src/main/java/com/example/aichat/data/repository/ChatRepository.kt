@@ -5,6 +5,8 @@ import com.example.aichat.data.local.toDomain
 import com.example.aichat.data.local.toEntity
 import com.example.aichat.data.model.Chat
 import com.example.aichat.data.model.ChatMessage
+import com.example.aichat.data.model.ChatSearchResult
+import com.example.aichat.data.model.buildSnippet
 import com.example.aichat.data.model.ModelInfo
 import com.example.aichat.data.model.Role
 import com.example.aichat.data.model.StreamEvent
@@ -15,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import com.example.aichat.data.model.trimHistory
 
@@ -43,6 +46,31 @@ class ChatRepository(
     }
 
     suspend fun saveMessage(message: ChatMessage) = dao.insertMessage(message.toEntity())
+
+    /**
+     * Drawer search: chats whose title or any message contains [query], ignoring case.
+     * Runs on Dispatchers.IO. An empty query gives an empty list (the caller shows the normal list).
+     * The LIKE specials (% _ \\) are escaped, the match is checked again in Kotlin for the snippet and the title flag.
+     */
+    suspend fun searchChats(query: String): List<ChatSearchResult> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.isEmpty()) return@withContext emptyList()
+        val forms = listOf(q, q.lowercase(), q.uppercase(), q.replaceFirstChar { it.uppercase() })
+            .distinct()
+            .map { likePattern(it) }
+        val p = forms + List(4 - forms.size) { forms.last() }
+        dao.searchChats(p[0], p[1], p[2], p[3]).map { row ->
+            ChatSearchResult(
+                chat = Chat(row.id, row.title, row.createdAt, row.updatedAt),
+                snippet = row.matchText?.let { buildSnippet(it, q) },
+                matchedInTitle = row.title.contains(q, ignoreCase = true)
+            )
+        }
+    }
+
+    /** A LIKE pattern for [text]: the text with % _ and the escape character itself escaped, wrapped in %. */
+    private fun likePattern(text: String): String =
+        "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
     /** Removes all saved chats and messages. API profiles live in DataStore and are not touched. */
     suspend fun clearHistory() {
