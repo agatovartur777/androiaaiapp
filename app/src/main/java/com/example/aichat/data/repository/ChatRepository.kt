@@ -1,6 +1,11 @@
 package com.example.aichat.data.repository
 
+import androidx.room.withTransaction
+import com.example.aichat.data.backup.BackupChat
+import com.example.aichat.data.backup.BackupMessage
 import com.example.aichat.data.local.AppDatabase
+import com.example.aichat.data.local.entity.ChatEntity
+import com.example.aichat.data.local.entity.MessageEntity
 import com.example.aichat.data.local.toDomain
 import com.example.aichat.data.local.toEntity
 import com.example.aichat.data.model.Chat
@@ -15,6 +20,7 @@ import com.example.aichat.data.remote.ChatApi
 import com.example.aichat.data.remote.dto.ChatMessageDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -71,6 +77,40 @@ class ChatRepository(
     /** A LIKE pattern for [text]: the text with % _ and the escape character itself escaped, wrapped in %. */
     private fun likePattern(text: String): String =
         "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+    /** Chat and message counts for the «ДАННЫЕ» subtitle (pair: chats, messages). */
+    fun observeCounts(): Flow<Pair<Int, Int>> =
+        combine(dao.observeChatCount(), dao.observeMessageCount()) { chats, messages -> chats to messages }
+
+    /** Every chat with its messages, for the backup file. Runs on IO. */
+    suspend fun exportChats(): List<BackupChat> = withContext(Dispatchers.IO) {
+        val messagesByChat = dao.getAllMessages().groupBy { it.chatId }
+        dao.getAllChats().map { chat ->
+            BackupChat(
+                id = chat.id,
+                title = chat.title,
+                createdAt = chat.createdAt,
+                updatedAt = chat.updatedAt,
+                messages = messagesByChat[chat.id].orEmpty().map { m ->
+                    BackupMessage(m.id, m.role, m.content, m.createdAt, m.timestamp)
+                }
+            )
+        }
+    }
+
+    /** Replaces ALL chats and messages with the given ones, in one transaction. Runs on IO. */
+    suspend fun replaceChats(chats: List<BackupChat>) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            dao.deleteAllMessages()
+            dao.deleteAllChats()
+            dao.insertChats(chats.map { ChatEntity(it.id, it.title, it.createdAt, it.updatedAt) })
+            dao.insertMessages(
+                chats.flatMap { chat ->
+                    chat.messages.map { m -> MessageEntity(m.id, chat.id, m.role, m.content, m.createdAt, m.timestamp) }
+                }
+            )
+        }
+    }
 
     /** Removes all saved chats and messages. API profiles live in DataStore and are not touched. */
     suspend fun clearHistory() {
