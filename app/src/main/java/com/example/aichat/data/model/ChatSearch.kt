@@ -17,8 +17,8 @@ data class ChatSearchState(
     val results: List<ChatSearchResult>?
 )
 
-/** Characters of context kept on each side of the match in a snippet. */
-const val SNIPPET_CONTEXT = 30
+/** Characters of context kept on each side of the match in a snippet (the UI trims it further to the row width). */
+const val SNIPPET_CONTEXT = 40
 
 /**
  * A short piece of [content] around the first case-insensitive match of [query]:
@@ -34,4 +34,17 @@ fun buildSnippet(content: String, query: String, context: Int = SNIPPET_CONTEXT)
     val head = if (start > 0) "…" else ""
     val tail = if (end < flat.length) "…" else ""
     return head + flat.substring(start, end) + tail
+}
+
+/** The first [count] words of [text] (split by whitespace), joined by one space. Used for the title of a new chat. */
+fun firstWords(text: String, count: Int = 3): String =
+    text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(count).joinToString(" ")
+
+/**
+ * Title as shown in the drawer: a title of more than 3 words is shown as its first 3 words plus «…».
+ * Shorter titles are shown as they are. The stored title is not changed, so search by title still sees all of it.
+ */
+fun displayTitle(title: String): String {
+    val words = title.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return if (words.size <= 3) title else words.take(3).joinToString(" ") + "…"
 }
