@@ -340,14 +340,22 @@ private fun HeroScene(
         ) {
             Canvas(Modifier.size(240.dp)) {
                 val phase = wave()
+                // The active line breathes a little with the hub (85% → 100% of its highlight).
+                val pulse = 0.85f + 0.15f * breath()
                 for (i in 0 until SPHERE_COUNT) {
-                    // Active line straightens a little (amplitude 1 → 0.6) and is brighter; inactive ones are softer.
+                    // a: how much the sphere is active (0..1, follows its growth). lit: the highlight amount of the line.
                     val a = level[i].value.coerceIn(0f, 1f)
+                    val lit = a * pulse
+                    // Active line straightens a little (amplitude 1 → 0.6).
                     val amp = geom.amp * (1f - 0.4f * a)
-                    buildWaveBand(glowPath[i], geom, i, amp, phase, geom.glowExtra)
-                    buildWaveBand(linePath[i], geom, i, amp, phase, 0f)
-                    drawPath(glowPath[i], brush = geom.brushes[i], alpha = 0.25f + 0.10f * a)
-                    drawPath(linePath[i], brush = geom.brushes[i], alpha = 0.60f + 0.35f * a)
+                    // Active line is 25% thicker and its halo is wider; inactive lines keep the base width.
+                    val widthScale = 1f + 0.25f * lit
+                    buildWaveBand(glowPath[i], geom, i, amp, phase, widthScale, geom.glowExtra + geom.haloExtra * lit)
+                    buildWaveBand(linePath[i], geom, i, amp, phase, widthScale, 0f)
+                    // Halo (alpha 0.22 → 0.42), colour band (0.58 → 0.98), then a near-white core on the active line.
+                    drawPath(glowPath[i], brush = geom.brushes[i], alpha = 0.22f + 0.20f * lit)
+                    drawPath(linePath[i], brush = geom.brushes[i], alpha = 0.58f + 0.40f * lit)
+                    if (lit > 0.01f) drawPath(linePath[i], color = Color.White, alpha = 0.55f * lit)
                 }
             }
             for (i in 0 until SPHERE_COUNT) {
@@ -392,6 +400,7 @@ private class HeroGeom(
     val wCenter: Float,
     val wEdge: Float,
     val glowExtra: Float,
+    val haloExtra: Float,
     val brushes: List<Brush>
 )
 
@@ -418,6 +427,7 @@ private fun rememberHeroGeom(): HeroGeom {
                 wCenter = 6.dp.toPx(),
                 wEdge = 3.8.dp.toPx(),
                 glowExtra = 5.dp.toPx(),
+                haloExtra = 6.dp.toPx(),
                 brushes = buildHeroBrushes(r, c)
             )
         }
@@ -445,7 +455,7 @@ private fun heroWaveOffset(t: Float, amp: Float, phase: Float): Float =
  * Fills [path] with a band along the wavy line i: the width tapers from wCenter (at the hub) to wEdge (at the sphere).
  * Built from two edges (forward and back) into the same Path object; no allocations per frame.
  */
-private fun buildWaveBand(path: Path, g: HeroGeom, i: Int, amp: Float, phase: Float, extra: Float) {
+private fun buildWaveBand(path: Path, g: HeroGeom, i: Int, amp: Float, phase: Float, widthScale: Float, extra: Float) {
     path.reset()
     val ux = g.ux[i]
     val uy = g.uy[i]
@@ -464,7 +474,7 @@ private fun buildWaveBand(path: Path, g: HeroGeom, i: Int, amp: Float, phase: Fl
             val len = sqrt(tx * tx + ty * ty).coerceAtLeast(1e-3f)
             val lnx = -ty / len
             val lny = tx / len
-            val half = (g.wCenter + (g.wEdge - g.wCenter) * t) / 2f + extra / 2f
+            val half = (g.wCenter + (g.wEdge - g.wCenter) * t) * widthScale / 2f + extra / 2f
             val sign = if (side == 0) 1f else -1f
             val px = g.c + ux * g.r * t + nx * off
             val py = g.c + uy * g.r * t + ny * off
