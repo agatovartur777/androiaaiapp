@@ -9,7 +9,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.example.aichat.R
 
 /**
- * The one custom font of the app: Roboto Flex (SIL OFL), bundled as res/font/roboto_flex.ttf. It is a variable font.
+ * The one custom font of the app: Exo 2 (SIL OFL), bundled as res/font/exo2.ttf. It is a variable font (wght 100–900).
  * Used only for the titles, the logo «AI ROOM» and the onboarding texts. Body text, buttons, captions and time
  * stay on the system font.
  *
@@ -20,20 +20,20 @@ import com.example.aichat.R
  */
 @OptIn(ExperimentalTextApi::class)
 val HackedFontFamily: FontFamily = FontFamily(
-    robotoFlex(FontWeight.Normal, 400),
-    robotoFlex(FontWeight.Medium, 500),
-    robotoFlex(FontWeight.SemiBold, 600),
-    robotoFlex(FontWeight.Bold, 700)
+    exo2(FontWeight.Normal, 400),
+    exo2(FontWeight.Medium, 500),
+    exo2(FontWeight.SemiBold, 600),
+    exo2(FontWeight.Bold, 700)
 )
 
 @OptIn(ExperimentalTextApi::class)
-private fun robotoFlex(weight: FontWeight, wght: Int): Font =
+private fun exo2(weight: FontWeight, wght: Int): Font =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Font(
-            resId = R.font.roboto_flex,
+            resId = R.font.exo2,
             weight = weight,
             variationSettings = FontVariation.Settings(FontVariation.weight(wght))
         )
     } else {
-        Font(resId = R.font.roboto_flex, weight = weight)
+        Font(resId = R.font.exo2, weight = weight)
     }
