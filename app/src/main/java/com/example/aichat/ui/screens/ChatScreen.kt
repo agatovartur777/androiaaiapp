@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -232,10 +233,6 @@ fun ChatScreen(
     val state by viewModel.state
     val chats by viewModel.chats.collectAsStateWithLifecycle()
     val chatSearch by viewModel.chatSearch.collectAsStateWithLifecycle()
-    val picker by viewModel.picker.collectAsStateWithLifecycle()
-    val providers by viewModel.providers.collectAsStateWithLifecycle()
-    val agentList by viewModel.agents.collectAsStateWithLifecycle()
-    val agent by viewModel.activeAgent.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val uiPrefs = remember(context) { (context.applicationContext as AiChatApplication).container.ui }
@@ -252,26 +249,48 @@ fun ChatScreen(
     val autoScrollOn = rememberUpdatedState(ui.autoScroll)
     val tapHapticsOn = ui.tapHaptics
     val typeHapticsOn = ui.typeHaptics
-    val streaming = state.isStreaming
 
-    val tap: () -> Unit = {
-        if (tapHapticsOn) appHaptics.tap()
+    // Stable callbacks (remember): children get the same lambda instances across recompositions.
+    val tapNow by rememberUpdatedState(tapHapticsOn)
+    val tap: () -> Unit = remember(appHaptics) { { if (tapNow) appHaptics.tap() } }
+    val onMenuIdChange: (String?) -> Unit = remember { { id: String? -> openMenuId = id } }
+    // The haptic tap is fired by the caller (ChatTopBar), as before.
+    val onOpenDrawer: () -> Unit = remember { { drawerOpen = true } }
+    val onSelectChat: (Chat) -> Unit = remember(viewModel, tap) {
+        { chat: Chat ->
+            tap()
+            viewModel.loadChat(chat.id)
+            drawerOpen = false
+        }
     }
+    val onDeleteChat: (Chat) -> Unit = remember(viewModel) {
+        { chat: Chat -> viewModel.deleteChat(chat.id) }
+    }
+    val onNewChat: () -> Unit = remember(viewModel, tap) {
+        {
+            tap()
+            viewModel.startNewChat()
+            drawerOpen = false
+        }
+    }
+    val onOpenSettingsFromDrawer: () -> Unit = remember(onOpenSettings) {
+        {
+            drawerOpen = false
+            onOpenSettings()
+        }
+    }
+    // Derived reads: ChatScreen recomposes only when the value itself changes, never on a streamed token.
+    val chatError by remember(viewModel) { derivedStateOf { viewModel.state.value.error } }
+    val isEmpty by remember(viewModel) { derivedStateOf { viewModel.state.value.messages.isEmpty() } }
+    val currentChatId by remember(viewModel) { derivedStateOf { viewModel.state.value.chatId } }
 
     BackHandler(enabled = drawerOpen) { drawerOpen = false }
 
 
-    LaunchedEffect(state.error) {
-        state.error?.let {
+    LaunchedEffect(chatError) {
+        chatError?.let {
             snackbarHostState.showSnackbar(it)
             viewModel.dismissError()
-        }
-    }
-
-    LaunchedEffect(state.messages.size) {
-        if (state.messages.isNotEmpty()) {
-            // Reversed list: index 0 is the newest message, drawn at the bottom.
-            listState.scrollToItem(0)
         }
     }
 
@@ -441,11 +460,10 @@ fun ChatScreen(
                             .fillMaxSize()
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            if (state.messages.isEmpty()) {
+                            if (isEmpty) {
                                 EmptyState(Modifier.align(Alignment.Center).padding(bottom = panelDp))
                             }
 
-                            val listItems = remember(state.messages) { state.messages.asReversed() }
                             Box(
                                 Modifier
                                     .fillMaxSize()
@@ -481,33 +499,17 @@ fun ChatScreen(
                                         }
                                     }
                             ) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .offset { IntOffset(chatShift.roundToPx(), 0) }
-                                    .padding(horizontal = 12.dp)
-                                    .pointerInput(Unit) { detectTapGestures { openMenuId = null } },
-                                // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
-                                reverseLayout = true,
-                                contentPadding = PaddingValues(top = headerDp + 12.dp, bottom = listBottomPad)
-                            ) {
-                                items(listItems, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
-                                    MessageRow(
-                                        message = message,
-                                        displayed = if (message.isStreaming) viewModel.displayedText else null,
-                                        typeHaptics = typeHapticsOn,
-                                        onTypeTick = appHaptics::typeTick,
-                                        showRetry = !state.isStreaming && message.id == state.messages.lastOrNull()?.id,
-                                        onRetry = viewModel::retry,
-                                        showContinue = !state.isStreaming && message.stopped && message.id == state.messages.lastOrNull()?.id,
-                                        onContinue = viewModel::continueReply,
-                                        menuOpen = openMenuId == message.id,
-                                        onToggleMenu = { openMenuId = if (openMenuId == message.id) null else message.id },
-                                        onCloseMenu = { if (openMenuId == message.id) openMenuId = null }
-                                    )
-                                }
-                            }
+                            ChatMessagesList(
+                                viewModel = viewModel,
+                                listState = listState,
+                                appHaptics = appHaptics,
+                                typeHapticsOn = typeHapticsOn,
+                                openMenuId = openMenuId,
+                                onOpenMenuIdChange = onMenuIdChange,
+                                chatShift = { chatShift },
+                                headerDp = headerDp,
+                                listBottomPad = listBottomPad
+                            )
 
                             }
 
@@ -568,66 +570,14 @@ fun ChatScreen(
                                     // Last in the chain: the modifiers above (blur, plate, mask) cover this strip too.
                                     .padding(bottom = headerExtendDp)
                             ) {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    "AI ROOM",
-                                    color = glassContent,
-                                    fontFamily = HackedFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    maxLines = 1
-                                )
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = Color.Transparent,
-                                navigationIconContentColor = glassContent,
-                                actionIconContentColor = glassContent,
-                                titleContentColor = glassContent
-                            ),
-                            navigationIcon = {
-                                IconButton(onClick = {
-                                    tap()
-                                    drawerOpen = true
-                                }) {
-                                    Icon(Icons.Filled.Menu, contentDescription = "История")
-                                }
-                            },
-                            actions = {
-                                if (agent == null && providers.isEmpty()) {
-                                    NoApiPlate(dense = false, modifier = Modifier.padding(end = 12.dp)) {
-                                        tap()
-                                        onAddApi()
-                                    }
-                                } else Box(Modifier.padding(end = 12.dp)) {
-                                    ModelChip(
-                                        modelName = agent?.name ?: picker.providerName,
-                                        avatarPath = if (agent == null) providers.firstOrNull { it.isActive }?.avatarPath else agent?.avatarPath,
-                                        expanded = showProviders,
-                                        onClick = {
-                                            tap()
-                                            showProviders = true
-                                        }
-                                    )
-                                    if (showProviders) ProviderPickerPopup(
-                                        providers = providers.map {
-                                            PickerRow(id = it.id, label = it.name, selected = it.isActive && agent == null, avatarPath = it.avatarPath)
-                                        },
-                                        agents = agentList.map {
-                                            PickerRow(id = it.id, label = it.name, selected = agent?.id == it.id, avatarPath = it.avatarPath)
-                                        },
-                                        onSelectProvider = { id ->
-                                            viewModel.activateProvider(id)
-                                            showProviders = false
-                                        },
-                                        onSelectAgent = { id ->
-                                            viewModel.activateAgent(id)
-                                            showProviders = false
-                                        },
-                                        onDismiss = { showProviders = false }
-                                    )
-                                }
-                            }
+                        ChatTopBar(
+                            viewModel = viewModel,
+                            glassContent = glassContent,
+                            showProviders = showProviders,
+                            onShowProvidersChange = { showProviders = it },
+                            tap = tap,
+                            onOpenDrawer = onOpenDrawer,
+                            onAddApi = onAddApi
                         )
                             }
 
@@ -648,49 +598,20 @@ fun ChatScreen(
                                 .imePadding()
                                 .padding(bottom = 8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
-                            ) {
-                                if (agent == null && providers.isEmpty()) {
-                                    NoApiPlate(dense = true) {
-                                        tap()
-                                        onAddApi()
-                                    }
-                                } else Box {
-                                    ModelChip(
-                                        dense = true,
-                                        modelName = if (agent != null) "Agent" else picker.selectedModel,
-                                        expanded = showModels,
-                                        onClick = {
-                                            tap()
-                                            if (agent != null) {
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar("Агент активен. Сменить можно в меню вверху справа.")
-                                                }
-                                            } else {
-                                                showModels = true
-                                                viewModel.ensureModels()
-                                            }
-                                        }
-                                    )
-                                    if (showModels) {
-                                        ModelPickerPopup(
-                                            providerName = picker.providerName,
-                                            selectedModel = picker.selectedModel,
-                                            models = picker.models,
-                                            isLoading = picker.isLoadingModels,
-                                            error = picker.modelsError,
-                                            onSelect = { model -> viewModel.selectModel(picker.providerId, model) },
-                                            onRefresh = viewModel::refreshModels,
-                                            onDismiss = { showModels = false }
-                                        )
+                            ChatModelRow(
+                                viewModel = viewModel,
+                                showModels = showModels,
+                                onShowModelsChange = { showModels = it },
+                                tap = tap,
+                                onAddApi = onAddApi,
+                                onAgentHint = {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Агент активен. Сменить можно в меню вверху справа.")
                                     }
                                 }
-                            }
-                            ChatInputBar(
-                                text = state.inputText,
-                                isStreaming = state.isStreaming,
-                                onTextChange = viewModel::onInputChange,
+                            )
+                            ChatInputSlot(
+                                viewModel = viewModel,
                                 onSend = {
                                     tap()
                                     openMenuId = null
@@ -736,22 +657,11 @@ fun ChatScreen(
                 chats = chats,
                 search = chatSearch,
                 onQueryChange = viewModel::onChatSearchQueryChange,
-                currentChatId = state.chatId,
-                onSelect = { chat ->
-                    tap()
-                    viewModel.loadChat(chat.id)
-                    drawerOpen = false
-                },
-                onDelete = { chat -> viewModel.deleteChat(chat.id) },
-                onNewChat = {
-                    tap()
-                    viewModel.startNewChat()
-                    drawerOpen = false
-                },
-                onOpenSettings = {
-                    drawerOpen = false
-                    onOpenSettings()
-                },
+                currentChatId = currentChatId,
+                onSelect = onSelectChat,
+                onDelete = onDeleteChat,
+                onNewChat = onNewChat,
+                onOpenSettings = onOpenSettingsFromDrawer,
                 modifier = Modifier
                     .width(drawerWidth)
                     .fillMaxHeight()
@@ -760,6 +670,214 @@ fun ChatScreen(
             }
         }
     }
+}
+
+/**
+ * The message list. Only this composable reads the messages and the streaming flag, so a streamed token
+ * recomposes the list (and the row that changes), not the whole chat screen.
+ */
+@Composable
+private fun ChatMessagesList(
+    viewModel: ChatViewModel,
+    listState: LazyListState,
+    appHaptics: AppHaptics,
+    typeHapticsOn: Boolean,
+    openMenuId: String?,
+    onOpenMenuIdChange: (String?) -> Unit,
+    chatShift: () -> Dp,
+    headerDp: Dp,
+    listBottomPad: Dp
+) {
+    val messages by remember(viewModel) { derivedStateOf { viewModel.state.value.messages } }
+    val streamingNow by remember(viewModel) { derivedStateOf { viewModel.state.value.isStreaming } }
+    val lastId by remember(viewModel) { derivedStateOf { viewModel.state.value.messages.lastOrNull()?.id } }
+    // Reversed list: index 0 is the newest message, drawn at the bottom.
+    val listItems = remember(messages) { messages.asReversed() }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .offset { IntOffset(chatShift().roundToPx(), 0) }
+            .padding(horizontal = 12.dp)
+            .pointerInput(Unit) { detectTapGestures { onOpenMenuIdChange(null) } },
+        // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
+        reverseLayout = true,
+        contentPadding = PaddingValues(top = headerDp + 12.dp, bottom = listBottomPad)
+    ) {
+        items(listItems, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
+            MessageRow(
+                message = message,
+                displayed = if (message.isStreaming) viewModel.displayedText else null,
+                typeHaptics = typeHapticsOn,
+                onTypeTick = appHaptics::typeTick,
+                showRetry = !streamingNow && message.id == lastId,
+                onRetry = viewModel::retry,
+                showContinue = !streamingNow && message.stopped && message.id == lastId,
+                onContinue = viewModel::continueReply,
+                menuOpen = openMenuId == message.id,
+                onToggleMenu = { onOpenMenuIdChange(if (openMenuId == message.id) null else message.id) },
+                onCloseMenu = { if (openMenuId == message.id) onOpenMenuIdChange(null) }
+            )
+        }
+    }
+}
+
+/** Header bar: reads only the model, provider and agent state it shows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatTopBar(
+    viewModel: ChatViewModel,
+    glassContent: Color,
+    showProviders: Boolean,
+    onShowProvidersChange: (Boolean) -> Unit,
+    tap: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    onAddApi: () -> Unit
+) {
+    val picker by viewModel.picker.collectAsStateWithLifecycle()
+    val providers by viewModel.providers.collectAsStateWithLifecycle()
+    val agentList by viewModel.agents.collectAsStateWithLifecycle()
+    val agent by viewModel.activeAgent.collectAsStateWithLifecycle()
+        TopAppBar(
+            title = {
+                Text(
+                    "AI ROOM",
+                    color = glassContent,
+                    fontFamily = HackedFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1
+                )
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                navigationIconContentColor = glassContent,
+                actionIconContentColor = glassContent,
+                titleContentColor = glassContent
+            ),
+            navigationIcon = {
+                IconButton(onClick = {
+                    tap()
+                    onOpenDrawer()
+                }) {
+                    Icon(Icons.Filled.Menu, contentDescription = "История")
+                }
+            },
+            actions = {
+                if (agent == null && providers.isEmpty()) {
+                    NoApiPlate(dense = false, modifier = Modifier.padding(end = 12.dp)) {
+                        tap()
+                        onAddApi()
+                    }
+                } else Box(Modifier.padding(end = 12.dp)) {
+                    ModelChip(
+                        modelName = agent?.name ?: picker.providerName,
+                        avatarPath = if (agent == null) providers.firstOrNull { it.isActive }?.avatarPath else agent?.avatarPath,
+                        expanded = showProviders,
+                        onClick = {
+                            tap()
+                            onShowProvidersChange(true)
+                        }
+                    )
+                    if (showProviders) ProviderPickerPopup(
+                        providers = providers.map {
+                            PickerRow(id = it.id, label = it.name, selected = it.isActive && agent == null, avatarPath = it.avatarPath)
+                        },
+                        agents = agentList.map {
+                            PickerRow(id = it.id, label = it.name, selected = agent?.id == it.id, avatarPath = it.avatarPath)
+                        },
+                        onSelectProvider = { id ->
+                            viewModel.activateProvider(id)
+                            onShowProvidersChange(false)
+                        },
+                        onSelectAgent = { id ->
+                            viewModel.activateAgent(id)
+                            onShowProvidersChange(false)
+                        },
+                        onDismiss = { onShowProvidersChange(false) }
+                    )
+                }
+            }
+        )
+}
+
+/** Bottom row above the input: the model chip (or the add-API plate) and the model picker. */
+@Composable
+private fun ChatModelRow(
+    viewModel: ChatViewModel,
+    showModels: Boolean,
+    onShowModelsChange: (Boolean) -> Unit,
+    tap: () -> Unit,
+    onAddApi: () -> Unit,
+    onAgentHint: () -> Unit
+) {
+    val picker by viewModel.picker.collectAsStateWithLifecycle()
+    val providers by viewModel.providers.collectAsStateWithLifecycle()
+    val agent by viewModel.activeAgent.collectAsStateWithLifecycle()
+    Row(
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
+    ) {
+        if (agent == null && providers.isEmpty()) {
+            NoApiPlate(dense = true) {
+                tap()
+                onAddApi()
+            }
+        } else Box {
+            ModelChip(
+                dense = true,
+                modelName = if (agent != null) "Agent" else picker.selectedModel,
+                expanded = showModels,
+                onClick = {
+                    tap()
+                    if (agent != null) {
+                        onAgentHint()
+                    } else {
+                        onShowModelsChange(true)
+                        viewModel.ensureModels()
+                    }
+                }
+            )
+            if (showModels) {
+                ModelPickerPopup(
+                    providerName = picker.providerName,
+                    selectedModel = picker.selectedModel,
+                    models = picker.models,
+                    isLoading = picker.isLoadingModels,
+                    error = picker.modelsError,
+                    onSelect = { model -> viewModel.selectModel(picker.providerId, model) },
+                    onRefresh = viewModel::refreshModels,
+                    onDismiss = { onShowModelsChange(false) }
+                )
+            }
+        }
+    }
+}
+
+/** Input bar wrapper: reads only the input text and the streaming flag. */
+@Composable
+private fun ChatInputSlot(
+    viewModel: ChatViewModel,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    blurModifier: Modifier
+) {
+    val text by remember(viewModel) { derivedStateOf { viewModel.state.value.inputText } }
+    val isStreaming by remember(viewModel) { derivedStateOf { viewModel.state.value.isStreaming } }
+    ChatInputBar(
+        text = text,
+        isStreaming = isStreaming,
+        onTextChange = viewModel::onInputChange,
+        onSend = onSend,
+        onStop = onStop,
+        blurModifier = blurModifier
+    )
 }
 
 /** Left drawer: history with search, date groups, active highlight, delete and "new chat". */
