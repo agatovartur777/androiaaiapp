@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.aichat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 106
-        versionName = "2.3.1"
+        versionCode = 107
+        versionName = "2.3.2"
     }
 
     // One permanent debug key for every CI build (committed in app/debug.keystore).
