@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.aichat.AiChatApplication
 import com.example.aichat.data.model.Chat
 import com.example.aichat.data.model.ChatMessage
+import com.example.aichat.data.model.ChatSearchState
 import com.example.aichat.data.model.Role
 import com.example.aichat.data.model.StreamEvent
 import com.example.aichat.data.model.normalizeModelId
@@ -25,6 +26,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -119,6 +123,26 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /** Saved conversations for the history sheet. */
     val chats: StateFlow<List<Chat>> = repo.observeChats()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val chatSearchQuery = MutableStateFlow("")
+
+    /** Drawer search text. Every change restarts the debounce; an empty text means the normal list. */
+    fun onChatSearchQueryChange(text: String) {
+        chatSearchQuery.value = text
+    }
+
+    /**
+     * Drawer search results. Debounced 250 ms; a newer query cancels the older search (mapLatest).
+     * The repository runs the query on Dispatchers.IO, so nothing blocks the UI.
+     */
+    val chatSearch: StateFlow<ChatSearchState> = chatSearchQuery
+        .debounce(250L)
+        .distinctUntilChanged()
+        .mapLatest { raw ->
+            val q = raw.trim()
+            ChatSearchState(q, if (q.isEmpty()) null else repo.searchChats(q))
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ChatSearchState("", null))
 
     // Model lists are cached per profile id; errors are tied to the profile that failed.
     private val modelCache = MutableStateFlow<Map<String, List<String>>>(emptyMap())
