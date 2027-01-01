@@ -565,7 +565,8 @@ fun ChatScreen(
                                     "AI ROOM",
                                     color = glassContent,
                                     fontFamily = HackedFontFamily,
-                                    letterSpacing = 2.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
                                     maxLines = 1
                                 )
                             },
@@ -796,6 +797,8 @@ private fun HistoryDrawer(
             Text(
                 "ИСТОРИЯ",
                 fontFamily = HackedFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp,
                 fontSize = 18.sp,
                 color = glass,
                 maxLines = 1,
