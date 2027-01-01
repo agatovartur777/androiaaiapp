@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.aichat"
         minSdk = 24
         targetSdk = 34
-        versionCode = 107
-        versionName = "2.3.2"
+        versionCode = 108
+        versionName = "2.3.3"
     }
 
     // One permanent debug key for every CI build (committed in app/debug.keystore).
@@ -101,4 +101,8 @@ dependencies {
     implementation("io.noties.markwon:core:4.6.2")
     implementation("io.noties.markwon:linkify:4.6.2")
     implementation("io.noties.markwon:ext-tables:4.6.2")
+
+    // Unit tests (JVM, run without a device)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }
