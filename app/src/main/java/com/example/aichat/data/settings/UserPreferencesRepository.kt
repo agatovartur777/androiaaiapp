@@ -42,7 +42,12 @@ class UserPreferencesRepository(private val context: Context) {
 
         // Set once the old automatic empty «Arena» profile was removed from the stored list.
         val ARENA_CLEANUP_DONE = booleanPreferencesKey("arena_default_cleanup_v1")
+
+        // Set once every stored API key is encrypted (see encryptStoredKeysOnce).
+        val KEYS_ENCRYPTED = booleanPreferencesKey("api_keys_encrypted_v1")
     }
+
+    private val cipher = SecretCipher(context.applicationContext)
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -50,7 +55,8 @@ class UserPreferencesRepository(private val context: Context) {
     }
     private val listSerializer = ListSerializer(ApiProvider.serializer())
 
-    private fun readProviders(prefs: Preferences): List<ApiProvider> {
+    /** Profiles with their keys as stored (encrypted). Used for read-modify-write, so an unreadable key is never dropped. */
+    private fun readProvidersRaw(prefs: Preferences): List<ApiProvider> {
         val stored = prefs[Keys.PROVIDERS]
         if (!stored.isNullOrBlank()) {
             val parsed = runCatching { json.decodeFromString(listSerializer, stored) }.getOrNull()
@@ -73,6 +79,41 @@ class UserPreferencesRepository(private val context: Context) {
         )
     }
 
+    /** Profiles with the keys decrypted, as the rest of the app uses them. A key that cannot be opened becomes "". */
+    private fun readProviders(prefs: Preferences): List<ApiProvider> =
+        readProvidersRaw(prefs).map { it.copy(apiKey = cipher.decrypt(it.apiKey).orEmpty()) }
+
+    /** Encrypts the plain keys of the list. Already encrypted keys and empty keys are written as they are. */
+    private fun encryptedCopy(list: List<ApiProvider>): List<ApiProvider> =
+        list.map { it.copy(apiKey = cipher.encrypt(it.apiKey)) }
+
+    private fun encodeStored(list: List<ApiProvider>): String =
+        json.encodeToString(listSerializer, encryptedCopy(list))
+
+    /**
+     * One-time migration: API keys still stored in plain text are encrypted and written back.
+     * The flag is set only when every key is encrypted, so a failed attempt is repeated on the next start.
+     */
+    private suspend fun encryptStoredKeysOnce() {
+        if (context.dataStore.data.first()[Keys.KEYS_ENCRYPTED] == true) return
+        withContext(Dispatchers.IO) {
+            context.dataStore.edit { prefs ->
+                if (prefs[Keys.KEYS_ENCRYPTED] == true) return@edit
+                val stored = prefs[Keys.PROVIDERS]
+                if (stored.isNullOrBlank()) {
+                    prefs[Keys.KEYS_ENCRYPTED] = true
+                    return@edit
+                }
+                val list = runCatching { json.decodeFromString(listSerializer, stored) }.getOrNull() ?: return@edit
+                val encrypted = encryptedCopy(list)
+                prefs[Keys.PROVIDERS] = json.encodeToString(listSerializer, encrypted)
+                if (encrypted.all { it.apiKey.isEmpty() || cipher.isEncrypted(it.apiKey) }) {
+                    prefs[Keys.KEYS_ENCRYPTED] = true
+                }
+            }
+        }
+    }
+
     /**
      * One-time cleanup: removes the empty "Arena" profile that older builds created automatically
      * (name Arena, no key, default address). Anything with a key, or changed by the user, stays.
@@ -92,7 +133,7 @@ class UserPreferencesRepository(private val context: Context) {
                     if (list != null) {
                         val kept = list.filterNot { it.isPristineDefaultArena() }
                         if (kept.size != list.size) {
-                            prefs[Keys.PROVIDERS] = json.encodeToString(listSerializer, kept.normalized())
+                            prefs[Keys.PROVIDERS] = encodeStored(kept.normalized())
                         }
                     }
                     prefs[Keys.ARENA_CLEANUP_DONE] = true
@@ -104,6 +145,7 @@ class UserPreferencesRepository(private val context: Context) {
     /** All profiles. The list may be empty (fresh install). The first collection runs the one-time cleanup first. */
     val providers: Flow<List<ApiProvider>> = flow {
         cleanupDefaultArenaOnce()
+        encryptStoredKeysOnce()
         emitAll(context.dataStore.data.map { readProviders(it) })
     }
 
@@ -123,8 +165,8 @@ class UserPreferencesRepository(private val context: Context) {
     private suspend fun updateProviders(transform: (List<ApiProvider>) -> List<ApiProvider>) {
         withContext(Dispatchers.IO) {
             context.dataStore.edit { prefs ->
-                val next = transform(readProviders(prefs)).normalized()
-                prefs[Keys.PROVIDERS] = json.encodeToString(listSerializer, next)
+                val next = transform(readProvidersRaw(prefs)).normalized()
+                prefs[Keys.PROVIDERS] = encodeStored(next)
             }
         }
     }
@@ -211,7 +253,7 @@ class UserPreferencesRepository(private val context: Context) {
         withContext(Dispatchers.IO) {
             var savedAgents = 0
             context.dataStore.edit { prefs ->
-                val currentProviders = readProviders(prefs)
+                val currentProviders = readProvidersRaw(prefs)
                 val currentAgents = readAgents(prefs)
                 val providers = importedProviders.map { imported ->
                     val sameId = currentProviders.firstOrNull { it.id == imported.id }
@@ -222,7 +264,7 @@ class UserPreferencesRepository(private val context: Context) {
                 val agents = importedAgents
                     .filter { it.providerId in providerIds }
                     .map { agent -> agent.copy(avatarPath = currentAgents.firstOrNull { it.id == agent.id }?.avatarPath) }
-                prefs[Keys.PROVIDERS] = json.encodeToString(listSerializer, providers.normalized())
+                prefs[Keys.PROVIDERS] = encodeStored(providers.normalized())
                 prefs[Keys.AGENTS] = json.encodeToString(agentListSerializer, agents)
                 prefs.remove(Keys.ACTIVE_AGENT)
                 savedAgents = agents.size
