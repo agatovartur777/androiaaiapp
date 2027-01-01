@@ -157,16 +157,17 @@ fun MessageBubble(
                         .widthIn(max = 320.dp)
                         .tapToActivate(canCopy, onToggleMenu, consume = true)
                 ) {
-                    // Time (if any) sits in the bottom-right corner; the text gets extra room on the right and at the
-                    // bottom so it never runs under the label.
-                    Box {
+                    // Text keeps its full width (no right reserve for the time). The time, if any, is a small
+                    // right-aligned line right under the text. Column width = the wider of the two, so short
+                    // messages keep their size.
+                    Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = message.content,
                             modifier = Modifier.padding(
-                                start = 16.dp,
-                                top = 10.dp,
-                                end = if (timeLabel != null) 52.dp else 16.dp,
-                                bottom = if (timeLabel != null) 22.dp else 10.dp
+                                start = 14.dp,
+                                top = 8.dp,
+                                end = 14.dp,
+                                bottom = if (timeLabel != null) 0.dp else 8.dp
                             ),
                             color = MaterialTheme.colorScheme.onPrimary,
                             style = MaterialTheme.typography.bodyLarge
@@ -174,11 +175,10 @@ fun MessageBubble(
                         if (timeLabel != null) {
                             Text(
                                 text = timeLabel,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 8.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 6.dp),
                                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f),
-                                fontSize = 10.sp
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp
                             )
                         }
                     }
@@ -299,10 +299,11 @@ fun MessageBubble(
                                 text = timeLabel,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 12.dp, top = 5.dp, end = 12.dp, bottom = 8.dp),
+                                    .padding(start = 12.dp, top = 2.dp, end = 12.dp, bottom = 6.dp),
                                 textAlign = TextAlign.End,
                                 color = Color(0xFF9CA3AF).copy(alpha = 0.5f),
-                                fontSize = 10.sp
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp
                             )
                         }
                     }
