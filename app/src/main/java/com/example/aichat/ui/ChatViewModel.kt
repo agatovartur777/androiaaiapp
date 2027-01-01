@@ -195,7 +195,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             val messages = repo.observeMessages(chatId).first()
             _state.value = ChatUiState(
                 chatId = chatId,
-                messages = messages.map { UiMessage(it.id, it.role == Role.User, it.content) }
+                messages = messages.map { UiMessage(it.id, it.role == Role.User, it.content, timestamp = it.timestamp) }
             )
         }
     }
@@ -274,14 +274,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 id = UUID.randomUUID().toString(),
                 chatId = chatId,
                 role = Role.User,
-                content = text
+                content = text,
+                timestamp = System.currentTimeMillis()
             )
             repo.saveMessage(userMsg)
             freshIds += userMsg.id
             _state.value = _state.value.copy(
                 chatId = chatId,
                 inputText = "",
-                messages = _state.value.messages + UiMessage(userMsg.id, true, text)
+                messages = _state.value.messages + UiMessage(userMsg.id, true, text, timestamp = userMsg.timestamp)
             )
 
             runReply(target.provider, target.model, chatId, target.systemPrompt, target.temperature)
@@ -324,13 +325,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 id = UUID.randomUUID().toString(),
                 chatId = chatId,
                 role = Role.User,
-                content = continuePrompt
+                content = continuePrompt,
+                timestamp = System.currentTimeMillis()
             )
             repo.saveMessage(userMsg)
             freshIds += userMsg.id
             _state.value = _state.value.copy(
                 messages = _state.value.messages.map { if (it.id == last.id) it.copy(stopped = false) else it } +
-                    UiMessage(userMsg.id, true, continuePrompt)
+                    UiMessage(userMsg.id, true, continuePrompt, timestamp = userMsg.timestamp)
             )
             runReply(target.provider, target.model, chatId, target.systemPrompt, target.temperature)
         }
@@ -405,13 +407,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
                 val finalText = target
                 val hasAnswer = finalText.isNotBlank()
+                // The time is taken at completion: the label appears only once the reply is finished.
+                val finishedAt = System.currentTimeMillis()
                 if (hasAnswer) {
                     repo.saveMessage(
                         ChatMessage(
                             id = assistantId,
                             chatId = chatId,
                             role = Role.Assistant,
-                            content = finalText
+                            content = finalText,
+                            timestamp = finishedAt
                         )
                     )
                 }
@@ -426,7 +431,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         if (m.id != assistantId) {
                             m
                         } else when {
-                            hasAnswer -> m.copy(content = finalText, isStreaming = false, error = problem, stopped = wasStopped)
+                            hasAnswer -> m.copy(
+                                content = finalText,
+                                isStreaming = false,
+                                error = problem,
+                                stopped = wasStopped,
+                                timestamp = finishedAt
+                            )
                             problem != null -> m.copy(content = "", isStreaming = false, error = problem)
                             // Stopped before any text: drop the empty placeholder.
                             else -> null
