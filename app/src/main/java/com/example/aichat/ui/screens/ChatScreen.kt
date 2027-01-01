@@ -28,6 +28,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -133,6 +134,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,6 +151,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.AiChatApplication
 import com.example.aichat.data.model.Chat
+import com.example.aichat.data.model.ChatSearchResult
+import com.example.aichat.data.model.ChatSearchState
 import com.example.aichat.ui.ChatViewModel
 import com.example.aichat.ui.components.AppHaptics
 import com.example.aichat.ui.components.AvatarCircle
@@ -223,6 +229,7 @@ fun ChatScreen(
 ) {
     val state by viewModel.state
     val chats by viewModel.chats.collectAsStateWithLifecycle()
+    val chatSearch by viewModel.chatSearch.collectAsStateWithLifecycle()
     val picker by viewModel.picker.collectAsStateWithLifecycle()
     val providers by viewModel.providers.collectAsStateWithLifecycle()
     val agentList by viewModel.agents.collectAsStateWithLifecycle()
@@ -725,6 +732,8 @@ fun ChatScreen(
 
             HistoryDrawer(
                 chats = chats,
+                search = chatSearch,
+                onQueryChange = viewModel::onChatSearchQueryChange,
                 currentChatId = state.chatId,
                 onSelect = { chat ->
                     tap()
@@ -760,12 +769,22 @@ private fun HistoryDrawer(
     onDelete: (Chat) -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
+    search: ChatSearchState,
+    onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val glass = LocalGlassContent.current
     val dark = LocalGlassDark.current
     var query by rememberSaveable { mutableStateOf("") }
-    val groups = remember(chats, query) { groupChats(chats, query) }
+    // The saved text goes back to the ViewModel once after a restore, so the results match the field.
+    LaunchedEffect(Unit) { onQueryChange(query) }
+    val trimmedQuery = query.trim()
+    val searching = trimmedQuery.isNotEmpty()
+    // Empty query: the normal list (no snippets). Otherwise the results of the ViewModel search, grouped by date.
+    val groups = remember(chats, search, searching) {
+        if (searching) groupResultsByDate(search.results.orEmpty())
+        else groupResultsByDate(chats.map { ChatSearchResult(it, null, false) })
+    }
     // The card is on the screen's LEFT. All four corners get the SAME radius (symmetric): the screen's own corner
     // radius, the larger of its top-left and bottom-left values (clamped to 20–32 dp by the helper). The inset stays 4 dp.
     val inset = 4.dp
@@ -820,24 +839,46 @@ private fun HistoryDrawer(
 
         Spacer(Modifier.height(12.dp))
 
-        TextField(
-            value = query,
-            onValueChange = { query = it },
-            singleLine = true,
-            placeholder = { Text("Поиск по чатам...", color = glass.copy(alpha = 0.6f)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = glass.copy(alpha = 0.7f)) },
-            shape = RoundedCornerShape(16.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = glass.copy(alpha = 0.08f),
-                unfocusedContainerColor = glass.copy(alpha = 0.08f),
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                cursorColor = glass,
-                focusedTextColor = glass,
-                unfocusedTextColor = glass
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
+        // Search: a capsule like the input bar and the chips (same glass, radius 50%), 56 dp high (same as the input field), full width.
+        GlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(50)
+        ) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = glass.copy(alpha = 0.7f),
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            "Поиск по чатам...",
+                            color = glass.copy(alpha = 0.6f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it; onQueryChange(it) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = glass),
+                        cursorBrush = SolidColor(glass),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
 
         Spacer(Modifier.height(8.dp))
 
@@ -863,7 +904,7 @@ private fun HistoryDrawer(
                         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
                     )
                 }
-                itemsIndexed(list, key = { _, chat -> chat.id }) { index, chat ->
+                itemsIndexed(list, key = { _, result -> result.chat.id }) { index, result ->
                     Column(Modifier.animateItem()) {
                         if (index > 0) {
                             HorizontalDivider(
@@ -873,10 +914,13 @@ private fun HistoryDrawer(
                             )
                         }
                         ChatRow(
-                            chat = chat,
-                            active = chat.id == currentChatId,
-                            onClick = { onSelect(chat) },
-                            onDelete = { onDelete(chat) }
+                            chat = result.chat,
+                            snippet = result.snippet,
+                            matchedInTitle = result.matchedInTitle,
+                            query = trimmedQuery,
+                            active = result.chat.id == currentChatId,
+                            onClick = { onSelect(result.chat) },
+                            onDelete = { onDelete(result.chat) }
                         )
                     }
                 }
@@ -902,8 +946,18 @@ private fun HistoryDrawer(
 }
 
 @Composable
-private fun ChatRow(chat: Chat, active: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun ChatRow(
+    chat: Chat,
+    snippet: String?,
+    matchedInTitle: Boolean,
+    query: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
     val glass = LocalGlassContent.current
+    val dark = LocalGlassDark.current
+    val accent = if (dark) Color(0xFF5EEAD4) else Color(0xFF0D9488)
     val activeBrush: Brush = Brush.horizontalGradient(
         listOf(Color(0x4414B8A6), Color(0x223B82F6))
     )
@@ -917,14 +971,25 @@ private fun ChatRow(chat: Chat, active: Boolean, onClick: () -> Unit, onDelete: 
             .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            chat.title,
-            color = glass,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (matchedInTitle) highlightMatch(chat.title, query, accent) else AnnotatedString(chat.title),
+                color = glass,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            // Shown only when a message matched: one line, the match highlighted.
+            if (snippet != null) {
+                Text(
+                    highlightMatch(snippet, query, accent),
+                    color = glass.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
             Icon(
                 Icons.Filled.Delete,
@@ -932,6 +997,22 @@ private fun ChatRow(chat: Chat, active: Boolean, onClick: () -> Unit, onDelete: 
                 tint = glass.copy(alpha = 0.5f),
                 modifier = Modifier.size(18.dp)
             )
+        }
+    }
+}
+
+/** The query inside [text] in the accent colour and SemiBold, case-insensitive. Empty query: plain text. */
+private fun highlightMatch(text: String, query: String, accent: Color): AnnotatedString {
+    val q = query.trim()
+    if (q.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        var from = 0
+        while (from < text.length) {
+            val i = text.indexOf(q, from, ignoreCase = true)
+            if (i < 0) break
+            addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), i, i + q.length)
+            from = i + q.length
         }
     }
 }
@@ -956,10 +1037,8 @@ private fun NewChatButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Filters by title and groups by updatedAt: Сегодня / Вчера / 7 дней / Ранее. Pure function. */
-private fun groupChats(chats: List<Chat>, query: String): List<Pair<String, List<Chat>>> {
-    val q = query.trim()
-    val filtered = if (q.isEmpty()) chats else chats.filter { it.title.contains(q, ignoreCase = true) }
+/** Groups drawer rows by updatedAt: Сегодня / Вчера / 7 дней / Ранее. Keeps the order of [rows] inside a group. */
+private fun groupResultsByDate(rows: List<ChatSearchResult>): List<Pair<String, List<ChatSearchResult>>> {
     val cal = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
@@ -971,19 +1050,19 @@ private fun groupChats(chats: List<Chat>, query: String): List<Pair<String, List
     val yesterdayStart = todayStart - dayMs
     val weekStart = todayStart - 7L * dayMs
     val buckets = linkedMapOf(
-        "Сегодня" to mutableListOf<Chat>(),
-        "Вчера" to mutableListOf<Chat>(),
-        "7 дней" to mutableListOf<Chat>(),
-        "Ранее" to mutableListOf<Chat>()
+        "Сегодня" to mutableListOf<ChatSearchResult>(),
+        "Вчера" to mutableListOf<ChatSearchResult>(),
+        "7 дней" to mutableListOf<ChatSearchResult>(),
+        "Ранее" to mutableListOf<ChatSearchResult>()
     )
-    for (chat in filtered.sortedByDescending { it.updatedAt }) {
+    for (row in rows.sortedByDescending { it.chat.updatedAt }) {
         val key = when {
-            chat.updatedAt >= todayStart -> "Сегодня"
-            chat.updatedAt >= yesterdayStart -> "Вчера"
-            chat.updatedAt >= weekStart -> "7 дней"
+            row.chat.updatedAt >= todayStart -> "Сегодня"
+            row.chat.updatedAt >= yesterdayStart -> "Вчера"
+            row.chat.updatedAt >= weekStart -> "7 дней"
             else -> "Ранее"
         }
-        buckets.getValue(key).add(chat)
+        buckets.getValue(key).add(row)
     }
     return buckets.filterValues { it.isNotEmpty() }.map { it.key to it.value.toList() }
 }
