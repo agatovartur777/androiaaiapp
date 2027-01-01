@@ -35,6 +35,27 @@ object CrashLog {
         }
     }
 
+    /**
+     * Records a handled error (not a crash) after what is already in the file, so an earlier report is kept.
+     * Never throws.
+     */
+    fun note(context: Context, title: String, error: Throwable) {
+        runCatching {
+            val file = File(context.filesDir, FILE_NAME)
+            val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
+            val entry = buildString {
+                append("Время: ").append(Date()).append('\n')
+                append("Ошибка: ").append(title).append('\n')
+                append("Версия: ").append(BuildConfig.VERSION_NAME)
+                    .append(" (build ").append(BuildConfig.VERSION_CODE).append(")\n\n")
+                append(trace)
+            }
+            val previous = if (file.exists()) file.readText(Charsets.UTF_8) else ""
+            val text = if (previous.isBlank()) entry else previous + "\n----\n" + entry
+            file.writeText(text.takeLast(20_000), Charsets.UTF_8)
+        }
+    }
+
     /** Text of the last crash, or null if there was none (or it was cleared). */
     fun read(context: Context): String? =
         File(context.filesDir, FILE_NAME).takeIf { it.exists() }?.readText(Charsets.UTF_8)
