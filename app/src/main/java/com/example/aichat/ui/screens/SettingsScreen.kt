@@ -138,7 +138,8 @@ fun SettingsScreen(
                             "НАСТРОЙКИ",
                             color = glassContent,
                             fontFamily = HackedFontFamily,
-                            letterSpacing = 2.sp
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -173,18 +174,24 @@ fun SettingsScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     "API-ПРОВАЙДЕРЫ",
+                                    modifier = Modifier.fillMaxWidth(),
                                     fontFamily = HackedFontFamily,
                                     style = MaterialTheme.typography.titleLarge,
+                                    textAlign = TextAlign.Center,
                                     color = glassContent
                                 )
                                 Text(
                                     "тапни по карточке чтобы выбрать сервис ИИ",
+                                    modifier = Modifier.fillMaxWidth(),
                                     style = MaterialTheme.typography.bodySmall,
+                                    textAlign = TextAlign.Center,
                                     color = glassContent.copy(alpha = 0.7f)
                                 )
                                 Text(
                                     "модель сервиса выбирается в чате над полем ввода ^~^",
+                                    modifier = Modifier.fillMaxWidth(),
                                     style = MaterialTheme.typography.bodySmall,
+                                    textAlign = TextAlign.Center,
                                     color = glassContent.copy(alpha = 0.7f)
                                 )
                             }
