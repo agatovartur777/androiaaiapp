@@ -14,7 +14,8 @@ fun MessageEntity.toDomain() = ChatMessage(
     chatId = chatId,
     role = Role.valueOf(role),
     content = content,
-    createdAt = createdAt
+    createdAt = createdAt,
+    timestamp = timestamp
 )
 
 fun ChatMessage.toEntity() = MessageEntity(
@@ -22,5 +23,6 @@ fun ChatMessage.toEntity() = MessageEntity(
     chatId = chatId,
     role = role.name,
     content = content,
-    createdAt = createdAt
+    createdAt = createdAt,
+    timestamp = timestamp
 )
