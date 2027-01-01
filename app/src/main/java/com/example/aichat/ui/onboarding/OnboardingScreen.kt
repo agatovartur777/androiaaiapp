@@ -101,7 +101,6 @@ import com.example.aichat.ui.screens.ChoiceRow
 import com.example.aichat.ui.screens.SettingLabel
 import com.example.aichat.ui.screens.SwitchRow
 import com.example.aichat.ui.theme.HackedFontFamily
-import com.example.aichat.ui.theme.GlitchFontFamily
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.PI
@@ -243,7 +242,7 @@ private fun PageHero(active: Boolean) {
         // Keyed by `active`: when the slide leaves, the carousel leaves composition and its coroutines stop.
         if (active && !reduced) HeroCarousel() else HeroStatic()
         Spacer(Modifier.height(8.dp))
-        Text("AI ROOM", fontFamily = GlitchFontFamily, fontSize = 36.sp, textAlign = TextAlign.Center)
+        Text("AI ROOM", fontFamily = HackedFontFamily, fontSize = 36.sp, textAlign = TextAlign.Center)
         Text(
             "Все ИИ в одном месте: чат, агенты, история",
             fontSize = 16.sp,
@@ -749,7 +748,7 @@ private fun BasicSettingsCard() {
     ) {
         Text(
             "Основные настройки",
-            fontFamily = GlitchFontFamily,
+            fontFamily = HackedFontFamily,
             style = MaterialTheme.typography.titleMedium,
             color = glass
         )
@@ -969,7 +968,7 @@ private fun FillColumn(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, fontFamily = GlitchFontFamily, fontSize = 24.sp, textAlign = TextAlign.Center)
+    Text(text, fontFamily = HackedFontFamily, fontSize = 24.sp, textAlign = TextAlign.Center)
 }
 
 @Composable
