@@ -15,7 +15,9 @@ data class ChatMessage(
     val chatId: String,
     val role: Role,
     val content: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Time of the message (millis) shown in the bubble; 0 = unknown (old messages, streaming replies). */
+    val timestamp: Long = 0L
 )
 
 /**
