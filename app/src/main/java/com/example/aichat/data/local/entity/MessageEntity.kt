@@ -1,5 +1,6 @@
 package com.example.aichat.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -13,5 +14,7 @@ data class MessageEntity(
     val chatId: String,
     val role: String,
     val content: String,
-    val createdAt: Long
+    val createdAt: Long,
+    /** Time of the message in millis, set when it is finished. 0 = unknown (messages saved before version 2). */
+    @ColumnInfo(defaultValue = "0") val timestamp: Long = 0L
 )
