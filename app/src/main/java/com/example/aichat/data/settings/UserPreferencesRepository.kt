@@ -194,6 +194,42 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    /** Current API profiles and agents, for the backup export. The keys are read here but the export blanks them. */
+    suspend fun snapshotForBackup(): Pair<List<ApiProvider>, List<Agent>> = withContext(Dispatchers.IO) {
+        val prefs = context.dataStore.data.first()
+        readProviders(prefs) to readAgents(prefs)
+    }
+
+    /**
+     * Replaces the API profiles and agents with the imported ones, in one DataStore edit.
+     * For each imported profile the API key of the current profile with the same id, or else with the same name
+     * (ignoring case), is kept; otherwise the key is empty. Avatars are kept only for the same id.
+     * Agents whose profile is not in the imported list are dropped. The active agent is cleared.
+     * Returns the number of agents saved.
+     */
+    suspend fun replaceProvidersAndAgents(importedProviders: List<ApiProvider>, importedAgents: List<Agent>): Int =
+        withContext(Dispatchers.IO) {
+            var savedAgents = 0
+            context.dataStore.edit { prefs ->
+                val currentProviders = readProviders(prefs)
+                val currentAgents = readAgents(prefs)
+                val providers = importedProviders.map { imported ->
+                    val sameId = currentProviders.firstOrNull { it.id == imported.id }
+                    val old = sameId ?: currentProviders.firstOrNull { it.name.equals(imported.name, ignoreCase = true) }
+                    imported.copy(apiKey = old?.apiKey.orEmpty(), avatarPath = sameId?.avatarPath)
+                }
+                val providerIds = providers.map { it.id }.toSet()
+                val agents = importedAgents
+                    .filter { it.providerId in providerIds }
+                    .map { agent -> agent.copy(avatarPath = currentAgents.firstOrNull { it.id == agent.id }?.avatarPath) }
+                prefs[Keys.PROVIDERS] = json.encodeToString(listSerializer, providers.normalized())
+                prefs[Keys.AGENTS] = json.encodeToString(agentListSerializer, agents)
+                prefs.remove(Keys.ACTIVE_AGENT)
+                savedAgents = agents.size
+            }
+            savedAgents
+        }
+
     /** Removes an agent. If it was active, the agent mode is switched off. */
     suspend fun deleteAgent(id: String) {
         withContext(Dispatchers.IO) {
