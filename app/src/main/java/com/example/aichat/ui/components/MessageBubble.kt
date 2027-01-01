@@ -65,12 +65,17 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.aichat.ui.model.UiMessage
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val UserBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 4.dp, bottomStart = 18.dp)
 private val AssistantBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp)
@@ -94,6 +99,26 @@ private const val REVEAL_TICK_MS = 60L
  * Tap on a finished message with text: the list owner toggles [menuOpen], and a «Копировать»
  * plate opens under the bubble. The plate is hidden while the message is still streaming.
  */
+/**
+ * «HH:mm» in the device's local time, cached: the formatter is rebuilt only when the locale changes.
+ * Returns null for timestamp 0 (old messages), so no «00:00» is ever shown. Called from composition (main thread).
+ */
+private object MessageTime {
+    private var cachedLocale: Locale? = null
+    private var cachedFormat: SimpleDateFormat? = null
+
+    fun label(timestamp: Long): String? {
+        if (timestamp <= 0L) return null
+        val locale = Locale.getDefault()
+        val format = cachedFormat?.takeIf { cachedLocale == locale }
+            ?: SimpleDateFormat("HH:mm", locale).also {
+                cachedFormat = it
+                cachedLocale = locale
+            }
+        return format.format(Date(timestamp))
+    }
+}
+
 @Composable
 fun MessageBubble(
     message: UiMessage,
@@ -110,6 +135,7 @@ fun MessageBubble(
 ) {
     val isUser = message.isUser
     val canCopy = !message.isStreaming && message.content.isNotBlank()
+    val timeLabel = remember(message.timestamp) { MessageTime.label(message.timestamp) }
 
     Column(
         modifier = Modifier
@@ -130,12 +156,31 @@ fun MessageBubble(
                         .widthIn(max = 320.dp)
                         .tapToActivate(canCopy, onToggleMenu, consume = true)
                 ) {
-                    Text(
-                        text = message.content,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    // Time (if any) sits in the bottom-right corner; the text gets extra room on the right and at the
+                    // bottom so it never runs under the label.
+                    Box {
+                        Text(
+                            text = message.content,
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                top = 10.dp,
+                                end = if (timeLabel != null) 52.dp else 16.dp,
+                                bottom = if (timeLabel != null) 22.dp else 10.dp
+                            ),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        if (timeLabel != null) {
+                            Text(
+                                text = timeLabel,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 8.dp, bottom = 4.dp),
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.6f),
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
                 }
             } else {
                 // One glass container for the whole reply.
@@ -223,22 +268,36 @@ fun MessageBubble(
                     shadowOn = false,
                     showEdge = false
                 ) {
-                    when {
-                        streaming -> ThinkingPill()
-                        typing -> Box(Modifier.padding(12.dp)) {
-                            PlainStreamingText(source = typedSource)
+                    Column {
+                        when {
+                            streaming -> ThinkingPill()
+                            typing -> Box(Modifier.padding(12.dp)) {
+                                PlainStreamingText(source = typedSource)
+                            }
+                            else -> Box(
+                                Modifier
+                                    .clipToBounds()
+                                    .layout { measurable, constraints ->
+                                        val placeable = measurable.measure(constraints)
+                                        val h = (placeable.height * reveal.value).roundToInt()
+                                        layout(placeable.width, h) { placeable.place(0, 0) }
+                                    }
+                                    .graphicsLayer { alpha = fade.value }
+                            ) {
+                                AssistantBody(message, displayed, showRetry, onRetry, showContinue, onContinue)
+                            }
                         }
-                        else -> Box(
-                            Modifier
-                                .clipToBounds()
-                                .layout { measurable, constraints ->
-                                    val placeable = measurable.measure(constraints)
-                                    val h = (placeable.height * reveal.value).roundToInt()
-                                    layout(placeable.width, h) { placeable.place(0, 0) }
-                                }
-                                .graphicsLayer { alpha = fade.value }
-                        ) {
-                            AssistantBody(message, displayed, showRetry, onRetry, showContinue, onContinue)
+                        // Time: only for a finished reply (not while streaming or typing), right-aligned under the text.
+                        if (!streaming && !typing && timeLabel != null) {
+                            Text(
+                                text = timeLabel,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                                textAlign = TextAlign.End,
+                                color = Color(0xFF9CA3AF).copy(alpha = 0.5f),
+                                fontSize = 10.sp
+                            )
                         }
                     }
                 }
