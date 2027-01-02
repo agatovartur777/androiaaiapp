@@ -20,6 +20,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
+import androidx.compose.foundation.OverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,6 +89,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -676,6 +680,7 @@ fun ChatScreen(
  * The message list. Only this composable reads the messages and the streaming flag, so a streamed token
  * recomposes the list (and the row that changes), not the whole chat screen.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatMessagesList(
     viewModel: ChatViewModel,
@@ -700,31 +705,37 @@ private fun ChatMessagesList(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .offset { IntOffset(chatShift().roundToPx(), 0) }
-            .padding(horizontal = 12.dp)
-            .pointerInput(Unit) { detectTapGestures { onOpenMenuIdChange(null) } },
-        // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
-        reverseLayout = true,
-        contentPadding = PaddingValues(top = headerDp + 12.dp, bottom = listBottomPad)
-    ) {
-        items(listItems, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
-            MessageRow(
-                message = message,
-                displayed = if (message.isStreaming) viewModel.displayedText else null,
-                typeHaptics = typeHapticsOn,
-                onTypeTick = appHaptics::typeTick,
-                showRetry = !streamingNow && message.id == lastId,
-                onRetry = viewModel::retry,
-                showContinue = !streamingNow && message.stopped && message.id == lastId,
-                onContinue = viewModel::continueReply,
-                menuOpen = openMenuId == message.id,
-                onToggleMenu = { onOpenMenuIdChange(if (openMenuId == message.id) null else message.id) },
-                onCloseMenu = { if (openMenuId == message.id) onOpenMenuIdChange(null) }
-            )
+    // Glow overscroll instead of the platform stretch (Android 11 and lower only; Android 12+ keeps stretch).
+    // The colour follows the theme: primary changes with light / dark, so the config is rebuilt then.
+    val glowColor = MaterialTheme.colorScheme.primary
+    val overscrollConfig = remember(glowColor) { OverscrollConfiguration(glowColor = glowColor) }
+    CompositionLocalProvider(LocalOverscrollConfiguration provides overscrollConfig) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .offset { IntOffset(chatShift().roundToPx(), 0) }
+                .padding(horizontal = 12.dp)
+                .pointerInput(Unit) { detectTapGestures { onOpenMenuIdChange(null) } },
+            // reverseLayout: short lists sit at the bottom (above the input), long ones scroll up.
+            reverseLayout = true,
+            contentPadding = PaddingValues(top = headerDp + 12.dp, bottom = listBottomPad)
+        ) {
+            items(listItems, key = { it.id }, contentType = { if (it.isUser) "user" else "assistant" }) { message ->
+                MessageRow(
+                    message = message,
+                    displayed = if (message.isStreaming) viewModel.displayedText else null,
+                    typeHaptics = typeHapticsOn,
+                    onTypeTick = appHaptics::typeTick,
+                    showRetry = !streamingNow && message.id == lastId,
+                    onRetry = viewModel::retry,
+                    showContinue = !streamingNow && message.stopped && message.id == lastId,
+                    onContinue = viewModel::continueReply,
+                    menuOpen = openMenuId == message.id,
+                    onToggleMenu = { onOpenMenuIdChange(if (openMenuId == message.id) null else message.id) },
+                    onCloseMenu = { if (openMenuId == message.id) onOpenMenuIdChange(null) }
+                )
+            }
         }
     }
 }
